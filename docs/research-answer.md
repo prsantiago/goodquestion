@@ -48,9 +48,14 @@ soporte. Es una comprobación de investigación, no el Double Check editorial.
 Como toda evaluación por modelo, no garantiza la corrección de las fuentes.
 Los enlaces y las citas permiten revisar su respaldo directamente.
 
-La cobertura deriva de afirmaciones con evidencia externa. Los datos del
+La cobertura exige afirmaciones con evidencia externa y una evaluación explícita
+de todas las preguntas de cada dimensión. Se identifica por ID y distingue
+cobertura completa, parcial y ausente. La verificación evalúa el contraste de
+las conclusiones decisivas y conserva sus lagunas. Los datos del
 cliente usan `client:submission`, permanecen diferenciados y no cuentan como
-verificación externa. La marca de fuente única agrupa por dominio: varios
+verificación externa. Las afirmaciones de datos del cliente pueden citar fuentes
+externas que respalden el método; siguen marcadas como datos del cliente y fuente
+única, sin acreditar corroboración. La marca de fuente única externa agrupa por dominio: varios
 documentos del mismo dominio no se presentan como corroboración independiente.
 Dominios diferentes tampoco garantizan independencia; la investigación y la
 verificación deben evaluar esa relación y dejar las limitaciones visibles.

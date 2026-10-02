@@ -1,8 +1,20 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { OpenRouterModel } from '../../src/adapters/llm/openrouter.js';
 import { ExaResearchTool } from '../../src/adapters/search/exa.js';
 
 describe('Servicios reales de investigación', () => {
+  it('conserva uso, coste y modelo efectivo de una respuesta OpenRouter procesada por LangChain', async () => {
+    const request = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify({
+      id: 'completion-test', object: 'chat.completion', created: 1, model: 'qwen/qwen3.8-27b:free',
+      choices: [{ index: 0, message: { role: 'assistant', content: '{"ok":true}' }, finish_reason: 'stop' }],
+      usage: { prompt_tokens: 123, completion_tokens: 45, total_tokens: 168, cost: 0.0004 }
+    })));
+    try {
+      const model = new OpenRouterModel({ apiKey: 'test' });
+      expect(await model.generateStructured('Pregunta')).toEqual({ ok: true });
+      expect(model.metrics[0]).toMatchObject({ model: 'qwen/qwen3.8-27b:free', inputTokens: 123, outputTokens: 45, costUsd: 0.0004 });
+    } finally { request.mockRestore(); }
+  });
   it('continúa con el fallback tras un fallo del principal y registra el modelo efectivo', async () => {
     const called: string[] = [];
     const model = new OpenRouterModel({ apiKey: 'test', models: ['qwen/qwen3.8-27b:free', 'openai/gpt-6-luna'],

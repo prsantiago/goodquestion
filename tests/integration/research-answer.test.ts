@@ -16,21 +16,21 @@ describe('Encargo → respuesta investigada', () => {
     const model = new OpenRouterModel({ apiKey: 'test', invoke: async (_id, messages) => {
       seen.push(messages.map(m => m.content).join('\n'));
       const call = calls++;
-      if (call === 2) return { text: JSON.stringify({ checks: [{ claimId: 'c1', supported: !rejectAudit, reason: rejectAudit ? 'La afirmación excede el alcance de la cita.' : 'La medición aparece en el informe.' }, { claimId: 'c2', supported: true, reason: 'Procedencia del cliente identificada.' }], answerSupported: !rejectAudit, issues: rejectAudit ? ['Conclusión sin soporte'] : [] }), inputTokens: 10, outputTokens: 10, costUsd: 0 };
+      if (call === 2) return { text: JSON.stringify({ checks: [{ claimId: 'c1', supported: !rejectAudit, reason: rejectAudit ? 'La afirmación excede el alcance de la cita.' : 'La medición aparece en el informe.' }, { claimId: 'c2', supported: true, reason: 'Procedencia del cliente identificada.' }], answerSupported: !rejectAudit, issues: rejectAudit ? ['Conclusión sin soporte'] : [], coverage: [{ dimensionId: 'consumo', status: 'partial', rationale: 'Solo se conoce una medición.', gaps: ['Falta una medición comparable anterior.'] }, { dimensionId: 'hogar', status: 'uncovered', rationale: 'Solo hay datos del cliente.', gaps: ['Sin verificación externa de datos domésticos.'] }], contrast: { adequate: false, gaps: ['La evolución del consumo no ha podido contrastarse.'] } }), inputTokens: 10, outputTokens: 10, costUsd: 0 };
       const output = call === 0 ? {
         coreQuestion: '¿Cómo cambia el consumo?', premiseAnalysis: { statement: 'El consumo cambia', isQuestionable: true, counterHypothesis: 'Depende del periodo' },
-        dimensions: [{ id: 'consumo', name: 'Consumo', description: 'Mediciones comparables', keyQuestions: ['Consumo en 2025'], premisePitfalls: ['Unidades'] }],
-        searchDirectives: [{ id: 's1', dimensionId: 'consumo', query: 'consumo 2025 informe', intent: 'official_statistics', rationale: 'Contrastar el dato' }]
+        dimensions: [{ id: 'consumo', name: 'Consumo', description: 'Mediciones comparables', keyQuestions: ['Consumo en 2025', 'Cambio frente al año anterior'], premisePitfalls: ['Unidades'] }, { id: 'hogar', name: 'Consumo', description: 'Mediciones del hogar', keyQuestions: ['Verificar datos domésticos'], premisePitfalls: ['Procedencia'] }],
+        searchDirectives: [{ id: 's1', dimensionId: 'consumo', query: 'consumo 2025 informe', intent: 'official_statistics', rationale: 'Contrastar el dato' }, { id: 's2', dimensionId: 'hogar', query: 'consumo hogares 2025', intent: 'client_data_verification', rationale: 'Comprobar comparabilidad' }]
       } : {
         title: 'Consumo observado y datos propios',
-        claims: [{ id: 'c1', dimensionId: 'consumo', statement: 'El informe mide 42 kWh en 2025.', category: 'measurement', citations: [{ sourceUrl: source, quote: 'El consumo observado fue 42 kWh en 2025.' }], figures: [{ metricName: 'Consumo', value: '42', unit: 'kWh', timeframe: '2025', kind: 'measurement', sourceUrl: source, quote: 'El consumo observado fue 42 kWh en 2025.' }] },
-          { id: 'c2', dimensionId: 'consumo', statement: 'El cliente aporta 18 kWh sin verificación externa.', category: 'client_data', citations: [{ sourceUrl: 'client:submission', quote: 'consumo propio 18 kWh' }], figures: [] }],
-        answer: [{ text: 'La medición externa es 42 kWh; los 18 kWh aportados tienen otra procedencia.', claimIds: ['c1', 'c2'] }],
+        claims: [{ id: 'c1', dimensionId: 'consumo', statement: 'El informe mide 42,5 kWh en 2025.', category: 'measurement', citations: [{ sourceUrl: source, quote: 'El consumo observado fue 42,5 kWh en 2025.' }], figures: [{ metricName: 'Consumo', value: '42.5', unit: 'kWh', timeframe: '2025', kind: 'measurement', sourceUrl: source, quote: 'El consumo observado fue 42,5 kWh en 2025.' }] },
+          { id: 'c2', dimensionId: 'hogar', statement: 'El cliente aporta 18 kWh sin verificación externa.', category: 'client_data', citations: [{ sourceUrl: 'client:submission', quote: 'consumo propio 18 kWh' }, { sourceUrl: source, quote: 'Los datos propios no se verifican mediante el informe.' }], figures: [] }],
+        answer: [{ text: 'La medición externa es 42,5 kWh; los 18 kWh aportados tienen otra procedencia.', claimIds: ['c1', 'c2'] }],
         disagreements: [], unresolvedGaps: ['No hay una segunda medición independiente.'], followUpQueries: []
       };
       return { text: JSON.stringify(output), inputTokens: 10, outputTokens: 10, costUsd: 0 };
     } });
-    const tool = new ExaResearchTool({ apiKey: 'test', fetchFn: async () => new Response(JSON.stringify({ results: [{ url: source, title: 'Informe de consumo', text: 'El consumo observado fue 42 kWh en 2025.' }] })) });
+    const tool = new ExaResearchTool({ apiKey: 'test', fetchFn: async () => new Response(JSON.stringify({ results: [{ url: source, title: 'Informe de consumo', text: 'El consumo observado fue 42,5 kWh en 2025. Los datos propios no se verifican mediante el informe.' }] })) });
     const evidenceDir = await mkdtemp(join(tmpdir(), 'goodquestion-test-'));
     const server = createResearchApp({ model: () => model, tools: () => tool, evidenceDir });
     await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
@@ -48,19 +48,23 @@ describe('Encargo → respuesta investigada', () => {
       if (rejectAudit) {
         expect(result.status).toBe('failed');
         expect(result.error).toContain('Research grounding verification failed');
-        expect(await (await fetch(`${url}/r/${job.jobId}`)).text()).not.toContain('La medición externa es 42 kWh');
+        expect(await (await fetch(`${url}/r/${job.jobId}`)).text()).not.toContain('La medición externa es 42,5 kWh');
         return;
       }
       expect(result.status, result.error).toBe('completed');
       expect(seen[0]).toContain(brief);
-      expect(seen[1]).toContain('El consumo observado fue 42 kWh en 2025.');
+      expect(seen[1]).toContain('El consumo observado fue 42,5 kWh en 2025.');
       expect(result.result.evidence.claims[0].isSingleSource).toBe(true);
+      expect(result.result.evidence.claims[1].isSingleSource).toBe(true);
+      expect(result.result.evidence.dimensionsCovered).toEqual([]);
+      expect(result.result.evidence.unresolvedGaps).toContain('Falta una medición comparable anterior.');
+      expect(result.result.evidence.unresolvedGaps).toContain('Sin verificación externa de datos domésticos.');
       expect(result.result.evidence.unresolvedGaps).toContain('No hay una segunda medición independiente.');
       const page = await (await fetch(`${url}/r/${job.jobId}`)).text();
       expect(page).toContain(source);
       expect(page).toContain('42');
       expect(page).toContain('Datos del cliente');
-      expect(JSON.parse(await readFile(join(evidenceDir, job.jobId + '.json'), 'utf8')).result.documents[0].content).toContain('42 kWh');
+      expect(JSON.parse(await readFile(join(evidenceDir, job.jobId + '.json'), 'utf8')).result.documents[0].content).toContain('42,5 kWh');
     } finally { await new Promise<void>(resolve => server.close(() => resolve())); }
   });
 });

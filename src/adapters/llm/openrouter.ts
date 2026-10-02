@@ -34,11 +34,12 @@ export class OpenRouterModel implements ModelAdapter {
     const result = await client.generate([messages.map(m => m.role === 'system' ? new SystemMessage(m.content)
       : m.role === 'assistant' ? new AIMessage(m.content) : new HumanMessage(m.content))],
       { signal: AbortSignal.timeout(180000) });
-    const usage = result.llmOutput?.tokenUsage;
     const generation = result.generations[0]?.[0] as ChatGeneration | undefined;
-    const metadata = generation?.message.response_metadata as { model?: string } | undefined;
-    return { text: generation?.text ?? '', model: metadata?.model, inputTokens: usage?.prompt_tokens ?? null,
-      outputTokens: usage?.completion_tokens ?? null, costUsd: usage?.cost ?? null };
+    const metadata = generation?.message.response_metadata as { model?: string; usage?: { prompt_tokens?: number; completion_tokens?: number; cost?: number } } | undefined;
+    const usage = metadata?.usage ?? result.llmOutput?.tokenUsage;
+    const tokenUsage = generation && AIMessage.isInstance(generation.message) ? generation.message.usage_metadata : undefined;
+    return { text: generation?.text ?? '', model: metadata?.model, inputTokens: usage?.prompt_tokens ?? tokenUsage?.input_tokens ?? null,
+      outputTokens: usage?.completion_tokens ?? tokenUsage?.output_tokens ?? null, costUsd: usage?.cost ?? null };
   }
 
   private async complete<T>(prompt: string | ModelMessage[], options: ModelGenerateOptions | undefined, decode: (text: string) => T): Promise<T> {

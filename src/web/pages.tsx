@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { ResearchAnswer } from '../orchestrator/research-answer.js';
+import type { ResearchMetrics } from '../server/research-jobs.js';
 import { Button, Textarea, Card } from './components.js';
 
 const labels: Record<string, string> = { measurement: 'Medición', projection: 'Proyección', expert_consensus: 'Síntesis de fuentes', client_data: 'Datos del cliente', disagreement: 'Desacuerdo' };
@@ -32,7 +33,7 @@ export function LandingPage() {
       <p role="status" aria-live="polite">{stage}</p>{error && <p role="alert" className="error">{error}</p>}
     </form></Card><footer>Fuentes consultadas · Citas verificables · Lagunas visibles</footer></main>;
 }
-export function AnswerPage({ result }: { result: ResearchAnswer }) {
+export function AnswerPage({ result, metrics }: { result: ResearchAnswer; metrics?: ResearchMetrics }) {
   const evidence = result.evidence;
   const sources = result.documents;
   return <main className="shell answer"><header><a className="brand" href="/">GoodQuestion<span> / respuesta investigada</span></a></header>
@@ -46,7 +47,8 @@ export function AnswerPage({ result }: { result: ResearchAnswer }) {
     {evidence.disagreements.length > 0 && <Card><h2>Desacuerdos entre fuentes</h2>{evidence.disagreements.map((d, i) => <article key={i}><h3>{d.topic}</h3><p>{d.explanation}</p>{d.claimIds.map(id => <a key={id} href={`#${id}`}>Ver posición [{evidence.claims.findIndex(c => c.id === id) + 1}] </a>)}</article>)}</Card>}
     <Card><h2>Qué falta por saber</h2>{evidence.unresolvedGaps.length ? <ul>{evidence.unresolvedGaps.map((g, i) => <li key={i}>{g}</li>)}</ul> : <p>No se declararon lagunas adicionales. La evidencia corresponde a las fuentes consultadas.</p>}</Card>
     <details><summary>Plan y fuentes consultadas</summary><p>{result.plan.premiseAnalysis.statement}</p><p>Hipótesis alternativa: {result.plan.premiseAnalysis.counterHypothesis}</p>
-      {result.plan.dimensions.map(d => <article key={d.id}><h3>{d.name}</h3><p>{d.description}</p><p>{evidence.dimensionsCovered.includes(d.name) ? 'Con afirmaciones respaldadas' : 'Sin cobertura documental respaldada'}</p></article>)}
+      {result.plan.dimensions.map(d => <article key={d.id}><h3>{d.name}</h3><p>{d.description}</p><p>{evidence.dimensionsCovered.includes(d.id) ? 'Cobertura respaldada y revisada' : 'Cobertura parcial o ausente'}</p><p>{result.grounding.coverage.find(c => c.dimensionId === d.id)?.rationale}</p></article>)}
       <ul>{sources.map(s => <li key={s.url}><a href={s.url} target="_blank" rel="noopener noreferrer">{s.title}</a> · Consultado {new Date(s.fetchedAt).toLocaleDateString('es')}{s.publishedDate ? ` · Publicado ${s.publishedDate}` : ''}</li>)}</ul>
+      {metrics && <><h3>Ejecución</h3><p>{Math.round(metrics.durationMs / 1000)} segundos · Coste conocido: ${metrics.knownCostUsd.toFixed(4)} USD{metrics.costComplete ? '' : ' (hay costes no reportados)'}</p><ul>{metrics.models.map((m, i) => <li key={i}>{m.stage}: {m.model} · {m.status === 'completed' ? 'completado' : `fallido (${m.errorCode})`} · Tokens: {m.inputTokens ?? 'no reportados'} entrada / {m.outputTokens ?? 'no reportados'} salida · Coste: {m.costUsd === null ? 'no reportado' : `${m.costUsd} USD`}</li>)}</ul><p>{metrics.tools.length} llamadas a herramientas registradas.</p></>}
     </details><footer><a href="/">Investigar otra pregunta →</a></footer></main>;
 }
