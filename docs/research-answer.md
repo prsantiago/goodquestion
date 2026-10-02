@@ -55,10 +55,18 @@ las conclusiones decisivas y conserva sus lagunas. Los datos del
 cliente usan `client:submission`, permanecen diferenciados y no cuentan como
 verificación externa. Las afirmaciones de datos del cliente pueden citar fuentes
 externas que respalden el método; siguen marcadas como datos del cliente y fuente
-única, sin acreditar corroboración. La marca de fuente única externa agrupa por dominio: varios
-documentos del mismo dominio no se presentan como corroboración independiente.
-Dominios diferentes tampoco garantizan independencia; la investigación y la
-verificación deben evaluar esa relación y dejar las limitaciones visibles.
+única, sin acreditar corroboración. Varios documentos del mismo dominio se
+tratan conservadoramente como fuente única. Para dominios diferentes, la
+verificación evalúa si reproducen el mismo origen estadístico o institución;
+solo evidencia de orígenes independientes acredita contraste independiente.
+Una relación incierta se muestra como independencia no confirmada.
+
+Las citas inexistentes, errores de procedencia, cifras sin respaldo o rechazos
+semánticos producen directivas de corrección y devuelven el borrador a síntesis,
+manteniendo los documentos consultados. Se conservan todos los intentos y sus
+errores en `research.groundingAttempts`. Una cita inválida no permite declarar
+la ejecución completada ni navegar a una respuesta aprobada. La corrección es
+automática; el límite técnico del grafo falla visiblemente si no converge.
 
 La página presenta párrafos de respuesta con enlaces a afirmaciones, citas
 documentales, cifras, mediciones/proyecciones, desacuerdos y lagunas. React

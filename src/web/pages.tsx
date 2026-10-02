@@ -40,7 +40,7 @@ export function AnswerPage({ result, metrics }: { result: ResearchAnswer; metric
     <p className="eyebrow">{sources.length} documentos consultados</p><h1>{evidence.title}</h1><p className="lead">{result.plan.coreQuestion}</p>
     <section aria-label="Respuesta">{evidence.answer.map((p, i) => <p className="answer-paragraph" key={i}>{p.text}{' '}{p.claimIds.map(id => <a className="citation" href={`#${id}`} key={id}>[{evidence.claims.findIndex(c => c.id === id) + 1}]</a>)}</p>)}</section>
     <Card><h2>Evidencia que respalda la respuesta</h2>{evidence.claims.map((c, i) => <article id={c.id} key={c.id} className="claim">
-      <p className="eyebrow">{i + 1} · {labels[c.category]}{c.isSingleSource ? ' · Fuente única' : ''}</p><h3>{c.statement}</h3>
+      <p className="eyebrow">{i + 1} · {labels[c.category]}{c.sourceIndependence === 'uncertain' ? ' · Independencia no confirmada' : c.isSingleSource ? ' · Fuente única' : ''}</p><h3>{c.statement}</h3>
       {c.figures.map((f, j) => <p key={j}><strong>{f.metricName}: {f.value} {f.unit}</strong> · {f.timeframe} · {labels[f.kind]}</p>)}
       {c.citations.map((ref, j) => <blockquote key={j}><p>“{ref.quote}”</p>{ref.sourceUrl === 'client:submission' ? <cite>Datos del cliente · sin verificación externa</cite> : <cite><a href={ref.sourceUrl} target="_blank" rel="noopener noreferrer">{sources.find(s => s.url === ref.sourceUrl)?.title ?? ref.sourceUrl} ↗</a></cite>}</blockquote>)}
     </article>)}</Card>
