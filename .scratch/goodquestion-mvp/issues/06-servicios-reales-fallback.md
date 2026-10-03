@@ -75,3 +75,14 @@ actualizó la clave tras un 401 anterior; se solicitó ahora revisar saldo/lími
 El ticket continúa abierto hasta demostrar la respuesta respaldada en navegador.
 Véase [evidencia real y métricas](../implementation-evidence/06-live-acceptance.md)
 y [revisión final](../implementation-evidence/06-review-final.md).
+
+### Fallback gratuito y dos reintentos (2026-10-03)
+
+Por solicitud explícita del usuario, Gemma gratuito sustituye a GPT-6 Luna.
+Cambio `44fb20b`, prueba pública RED→GREEN, build/typecheck y 101 pruebas PASS;
+revisiones independientes Standards y Spec PASS. Se enviaron dos encargos
+nuevos desde Chrome: consultaron 30 y 18 documentos respectivamente, pero Gemma
+devolvió HTTP 429 en ambos; Qwen agotó su salida sin JSON utilizable. Se conserva
+[evidencia completa](../implementation-evidence/06-live-acceptance.md).
+La demostración de una respuesta aprobada continúa pendiente y el ticket no
+se marca resuelto.
