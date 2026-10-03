@@ -59,3 +59,13 @@ externa de datos aportados pese al encargo. El plan sigue exigiendo búsquedas,
 IDs válidos y lectura externa. La evaluación de cobertura y sus lagunas no
 cambia; los datos del cliente no acreditan por sí solos cobertura externa.
 Prueba HTTP RED→GREEN. Suite: 105 pruebas PASS; build/typecheck PASS.
+
+## Puntuación y corrección tras ambos rechazos
+
+Referencia WIP contra `7145af3`. Standards PASS y Spec PASS, cero hallazgos.
+La comparación numérica admite puntuación final y rechaza continuación decimal.
+Si ambos modelos entregan borradores rechazados, sus motivos vuelven al grafo
+con `needsCorrection: true`; sin borrador el fallo de servicio es terminal.
+No se altera coincidencia literal, contraste semántico ni límite técnico sin
+aprobación. Dos regresiones HTTP RED→GREEN. Suite: 106 pruebas PASS;
+build/typecheck PASS. Aceptación real registrada aparte.

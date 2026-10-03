@@ -21,6 +21,12 @@ Una salida JSON cuya evidencia no supera la validación estructural de citas
 cuenta como intento `INVALID_OUTPUT` y activa el fallback. Los borradores
 rechazados se conservan con sus motivos. El resultado válido todavía necesita
 el contraste semántico del grafo; el fallback no implica aprobación.
+
+Si ningún modelo entrega citas válidas pero existe un borrador rechazado,
+sus motivos vuelven al ciclo de corrección del grafo. Si ninguno entrega un
+borrador utilizable, el error del servicio permanece terminal. El límite técnico
+del grafo falla visiblemente y nunca aprueba evidencia inválida. Las cifras
+se comparan distinguiendo una continuación decimal de un punto final de frase.
 `GOODQUESTION_MODEL` y `GOODQUESTION_FALLBACK_MODELS` cambian su orden/lista.
 En desarrollo planificación, investigación y verificación usan la misma lista.
 En `NODE_ENV=production`, `GOODQUESTION_PLANNING_MODEL` y
