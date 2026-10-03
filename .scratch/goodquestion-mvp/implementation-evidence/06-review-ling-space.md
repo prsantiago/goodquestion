@@ -69,3 +69,15 @@ con `needsCorrection: true`; sin borrador el fallo de servicio es terminal.
 No se altera coincidencia literal, contraste semántico ni límite técnico sin
 aprobación. Dos regresiones HTTP RED→GREEN. Suite: 106 pruebas PASS;
 build/typecheck PASS. Aceptación real registrada aparte.
+
+## Respaldo semántico y limitaciones explicativas
+
+Referencia WIP contra `a675634`. Standards PASS y Spec PASS, cero hallazgos.
+Un audit real había marcado todas las afirmaciones y respuesta respaldadas,
+pero anotó limitaciones en `issues`; rechazar cualquier comentario causaba
+reescrituras pese a admitir el ticket respuestas calificadas y sin cuota de
+fuentes. Ahora las decisiones son los indicadores completos `supported` y
+`answerSupported`, junto a la evaluación válida de cobertura/contraste; los
+comentarios permanecen en lagunas visibles. Citas inválidas o indicadores
+negativos continúan bloqueando. Regresión HTTP RED→GREEN, caso negativo
+semántico permanece protegido. Suite 107 pruebas PASS; build/typecheck PASS.

@@ -27,6 +27,13 @@ sus motivos vuelven al ciclo de corrección del grafo. Si ninguno entrega un
 borrador utilizable, el error del servicio permanece terminal. El límite técnico
 del grafo falla visiblemente y nunca aprueba evidencia inválida. Las cifras
 se comparan distinguiendo una continuación decimal de un punto final de frase.
+
+La decisión semántica usa `answerSupported` y una comprobación `supported` por
+cada afirmación. Todas deben ser positivas y completas. Los comentarios
+explicativos del verificador se conservan como limitaciones visibles junto a
+las lagunas de cobertura y contraste: una fuente única reconocida no equivale
+por sí sola a una afirmación sin respaldo. Un resultado negativo en cualquiera
+de los indicadores de respaldo devuelve la respuesta a corrección.
 `GOODQUESTION_MODEL` y `GOODQUESTION_FALLBACK_MODELS` cambian su orden/lista.
 En desarrollo planificación, investigación y verificación usan la misma lista.
 En `NODE_ENV=production`, `GOODQUESTION_PLANNING_MODEL` y
