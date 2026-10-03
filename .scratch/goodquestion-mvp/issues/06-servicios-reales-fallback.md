@@ -60,3 +60,17 @@ El usuario confirmo los cinco cortes y sus dependencias. Este cuerpo sustituye
 la division previa por etapas tecnicas; la version anterior esta archivada
 y los comentarios se conservan. La aprobacion del reparto no acredita
 implementacion ni llamadas reales. Cada criterio sigue pendiente.
+
+### Implementación y validación parcial (2026-10-03)
+
+Implementación en `ccda079`, correcciones en `8b62bc6` y `12bb123`.
+Build/typecheck correctos y 101 pruebas pasan. Standards y Spec revisados
+independientemente sin hallazgos de código pendientes. Las interfaces públicas
+fueron confirmadas por el usuario antes del ciclo TDD.
+
+La ejecución real en Chrome consultó 40 documentos y ejerció el fallback, pero
+terminó con HTTP 402 de OpenRouter antes de aprobar una respuesta. El usuario
+actualizó la clave tras un 401 anterior; se solicitó ahora revisar saldo/límites.
+El ticket continúa abierto hasta demostrar la respuesta respaldada en navegador.
+Véase [evidencia real y métricas](../implementation-evidence/06-live-acceptance.md)
+y [revisión final](../implementation-evidence/06-review-final.md).
