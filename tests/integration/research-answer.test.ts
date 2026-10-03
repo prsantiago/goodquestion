@@ -8,8 +8,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 describe('Encargo → respuesta investigada', () => {
-  it.each([{ rejectAudit: false, corruptCitation: false }, { rejectAudit: false, corruptCitation: true }, { rejectAudit: true, corruptCitation: false }])('conserva el encargo y comprueba su respaldo (%j)', async ({ rejectAudit, corruptCitation }) => {
+  it.each([{ rejectAudit: false, corruptCitation: false, percentFigure: true }, { rejectAudit: false, corruptCitation: false, percentFigure: false }, { rejectAudit: false, corruptCitation: true }, { rejectAudit: true, corruptCitation: false }])('conserva el encargo y comprueba su respaldo (%j)', async ({ rejectAudit, corruptCitation, percentFigure }) => {
     const brief = '¿Cómo cambia el consumo?\nAudiencia: vecinos\nÁmbito: España\nCliente: consumo propio 18 kWh.\nAño,Consumo\n2025,18';
+    const sourceText = percentFigure ? "El consumo observado fue 42,5 % en 2025. Los datos propios no se verifican mediante el informe." : "El consumo observado fue 42,5 kWh en 2025. Los datos propios no se verifican mediante el informe.";
     const source = 'https://example.org/consumo';
     const seen: string[] = [];
     let calls = 0;
@@ -28,9 +29,13 @@ describe('Encargo → respuesta investigada', () => {
         answer: [{ text: 'La medición externa es 42,5 kWh; los 18 kWh aportados tienen otra procedencia.', claimIds: ['c1', 'c2'] }],
         disagreements: [], unresolvedGaps: ['No hay una segunda medición independiente.'], followUpQueries: []
       };
+      if (percentFigure && 'claims' in output) {
+        const c = output.claims[0]; c.statement = "La cuota observada fue 42,5 % en 2025."; c.citations[0].quote = "El consumo observado fue 42,5 % en 2025."; c.figures[0] = { ...c.figures[0], value: "42.5%", unit: "%", quote: c.citations[0].quote };
+        output.answer[0].text = "La cuota externa es 42,5 %; los 18 kWh aportados tienen otra procedencia.";
+      }
       return { text: JSON.stringify(output), inputTokens: 10, outputTokens: 10, costUsd: 0 };
     } });
-    const tool = new ExaResearchTool({ apiKey: 'test', fetchFn: async () => new Response(JSON.stringify({ results: [{ url: source, title: 'Informe de consumo', text: 'El consumo observado fue 42,5 kWh en 2025. Los datos propios no se verifican mediante el informe.' }] })) });
+    const tool = new ExaResearchTool({ apiKey: 'test', fetchFn: async () => new Response(JSON.stringify({ results: [{ url: source, title: 'Informe de consumo', text: sourceText }] })) });
     const evidenceDir = await mkdtemp(join(tmpdir(), 'goodquestion-test-'));
     const server = createResearchApp({ model: () => model, tools: () => tool, evidenceDir });
     await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
@@ -53,7 +58,7 @@ describe('Encargo → respuesta investigada', () => {
       }
       expect(result.status, result.error).toBe('completed');
       expect(seen[0]).toContain(brief);
-      expect(seen[1]).toContain('El consumo observado fue 42,5 kWh en 2025.');
+      expect(seen[1]).toContain(sourceText);
       if (corruptCitation) expect(result.research.groundingAttempts.some((a: any) => a.issues.length)).toBe(true);
       expect(result.result.evidence.claims[0].isSingleSource).toBe(true);
       expect(result.result.evidence.claims[1].isSingleSource).toBe(true);
@@ -65,7 +70,7 @@ describe('Encargo → respuesta investigada', () => {
       expect(page).toContain(source);
       expect(page).toContain('42');
       expect(page).toContain('Datos del cliente');
-      expect(JSON.parse(await readFile(join(evidenceDir, job.jobId + '.json'), 'utf8')).result.documents[0].content).toContain('42,5 kWh');
+      expect(JSON.parse(await readFile(join(evidenceDir, job.jobId + '.json'), 'utf8')).result.documents[0].content).toContain(percentFigure ? '42,5 %' : '42,5 kWh');
     } finally { await new Promise<void>(resolve => server.close(() => resolve())); }
   });
 });

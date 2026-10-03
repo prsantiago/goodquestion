@@ -28,3 +28,15 @@ fallback, métricas y todas las validaciones de respaldo. La prueba de petición
 HTTP pasó RED→GREEN. Suite actual: 102 pruebas en 20 archivos; build/typecheck
 correctos. La ejecución anterior agotó 12.000 tokens por cada modelo sin texto
 útil; el catálogo confirmó el razonamiento opcional/obligatorio respectivamente.
+
+## Citas numéricas y feedback: revisión adicional
+
+Referencia WIP contra `8bb6d6d`. Standards PASS, Spec PASS, sin defectos de
+código. Se admite únicamente el espacio antes de `%` en comparación numérica;
+la validación de citas literales no cambia. Los rechazos identifican la cifra
+y tienen prioridad en el prompt. El borrador rechazado no se vuelve a presentar
+como ancla de síntesis, pero permanece en la traza. Suite: 103 pruebas PASS.
+
+Ambos revisores señalaron una incoherencia del fixture porcentual, que aún
+mencionaba kWh en el párrafo externo. Se corrigió a `%`; el dato del cliente
+sigue identificado por separado en kWh. Prueba integrada corregida PASS.
