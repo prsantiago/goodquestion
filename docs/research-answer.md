@@ -10,6 +10,12 @@ Se requieren `OPENROUTER_API_KEY` y `EXA_API_KEY`. No se imprimen ni se guardan
 en los artefactos. Claves ausentes detienen el arranque; un error externo es
 observable y nunca activa fixtures. La configuración inicial es
 `inclusionai/ling-3.1-flash` → `stealth/space-bunny-alpha`; solo se admiten esos modelos.
+
+Ling usa `reasoning.enabled: false`; Space Bunny exige razonamiento y usa su
+menor esfuerzo admitido, `low`. Se reserva así el límite de 12.000 tokens para
+producir JSON útil; el razonamiento también consume ese presupuesto según
+[OpenRouter](https://openrouter.ai/docs/guides/best-practices/reasoning-tokens).
+Se mantienen validación de esquema, citas literales y contraste semántico.
 `GOODQUESTION_MODEL` y `GOODQUESTION_FALLBACK_MODELS` cambian su orden/lista.
 En desarrollo planificación, investigación y verificación usan la misma lista.
 En `NODE_ENV=production`, `GOODQUESTION_PLANNING_MODEL` y

@@ -30,7 +30,9 @@ export class OpenRouterModel implements ModelAdapter {
   private async invoke(model: string, messages: ModelMessage[], options?: ModelGenerateOptions): Promise<Completion> {
     if (this.options.invoke) return this.options.invoke(model, messages, options);
     const client = new ChatOpenRouter({ model, apiKey: this.options.apiKey, maxRetries: 0,
-      temperature: options?.temperature ?? 0, maxTokens: options?.maxTokens ?? 12000, siteName: 'GoodQuestion' });
+      temperature: options?.temperature ?? 0, maxTokens: options?.maxTokens ?? 12000, siteName: 'GoodQuestion',
+      // Ling permits disabling thinking; Space Bunny requires it, so use its lowest supported effort.
+      modelKwargs: { reasoning: model === 'inclusionai/ling-3.1-flash' ? { enabled: false } : { effort: 'low' } } });
     const result = await client.generate([messages.map(m => m.role === 'system' ? new SystemMessage(m.content)
       : m.role === 'assistant' ? new AIMessage(m.content) : new HumanMessage(m.content))],
       { signal: AbortSignal.timeout(180000) });

@@ -3,6 +3,19 @@ import { OpenRouterModel } from '../../src/adapters/llm/openrouter.js';
 import { ExaResearchTool } from '../../src/adapters/search/exa.js';
 
 describe('Servicios reales de investigación', () => {
+  it('reserva salida para JSON controlando el razonamiento del principal y fallback', async () => {
+    const bodies: Record<string, unknown>[] = [];
+    const request = vi.spyOn(globalThis, 'fetch').mockImplementation(async (_url, init) => {
+      bodies.push(JSON.parse(init!.body as string));
+      return new Response(JSON.stringify({ id: 'test', object: 'chat.completion', created: 1,
+        model: bodies.at(-1)!.model, choices: [{ index: 0, message: { role: 'assistant', content: bodies.length === 1 ? '' : '{"ok":true}' }, finish_reason: bodies.length === 1 ? 'length' : 'stop' }],
+        usage: { prompt_tokens: 12, completion_tokens: 8, total_tokens: 20, cost: 0 } }));
+    });
+    try {
+      expect(await new OpenRouterModel({ apiKey: 'test' }).generateStructured('Pregunta')).toEqual({ ok: true });
+      expect(bodies.map(b => b.reasoning)).toEqual([{ enabled: false }, { effort: 'low' }]);
+    } finally { request.mockRestore(); }
+  });
   it('conserva uso, coste y modelo efectivo de una respuesta OpenRouter procesada por LangChain', async () => {
     const request = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify({
       id: 'completion-test', object: 'chat.completion', created: 1, model: 'inclusionai/ling-3.1-flash',
