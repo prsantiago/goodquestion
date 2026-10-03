@@ -17,15 +17,15 @@ describe('Servicios reales de investigación', () => {
   });
   it('continúa con el fallback tras un fallo del principal y registra el modelo efectivo', async () => {
     const called: string[] = [];
-    const model = new OpenRouterModel({ apiKey: 'test', models: ['qwen/qwen3.8-27b:free', 'openai/gpt-6-luna'],
+    const model = new OpenRouterModel({ apiKey: 'test', models: ['qwen/qwen3.8-27b:free', 'google/gemma-4-26b-a4b-it:free'],
       invoke: async (id) => {
         called.push(id);
         if (called.length === 1) throw new Error('quota');
         return { text: '{"answer":42}', inputTokens: 12, outputTokens: 8, costUsd: 0.002 };
       } });
     expect(await model.generateStructured('Pregunta')).toEqual({ answer: 42 });
-    expect(called).toEqual(['qwen/qwen3.8-27b:free', 'openai/gpt-6-luna']);
-    expect(model.metrics).toMatchObject([{ status: 'failed' }, { model: 'openai/gpt-6-luna', status: 'completed', inputTokens: 12, costUsd: 0.002 }]);
+    expect(called).toEqual(['qwen/qwen3.8-27b:free', 'google/gemma-4-26b-a4b-it:free']);
+    expect(model.metrics).toMatchObject([{ status: 'failed' }, { model: 'google/gemma-4-26b-a4b-it:free', status: 'completed', inputTokens: 12, costUsd: 0.002 }]);
   });
 
   it('hace observable el fallo de toda la lista sin respuesta predeterminada', async () => {

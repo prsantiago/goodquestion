@@ -4,7 +4,7 @@ import { z } from 'zod';
 import type { ChatGeneration } from '@langchain/core/outputs';
 import type { ModelAdapter, ModelMessage, ModelGenerateOptions, ModelStructuredOptions } from '../../domain/model.js';
 
-export const AUTHORIZED_MODELS = ['qwen/qwen3.8-27b:free', 'openai/gpt-6-luna'] as const;
+export const AUTHORIZED_MODELS = ['qwen/qwen3.8-27b:free', 'google/gemma-4-26b-a4b-it:free'] as const;
 export interface ModelMetric {
   model: string; status: 'completed' | 'failed'; durationMs: number;
   inputTokens: number | null; outputTokens: number | null; costUsd: number | null;

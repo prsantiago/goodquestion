@@ -19,3 +19,8 @@ editoriales vuelven a storytelling/diseño, nunca a investigación, y no aprueba
 por agotar un contador.
 
 Alcance y criterios: [plan confirmado](../../.scratch/goodquestion-mvp/recovery-plan.md).
+
+Actualización 2026-10-03: el usuario sustituyó el fallback de pago por
+`google/gemma-4-26b-a4b-it:free` para completar el ticket 06. La lista actual
+es Qwen gratuito → Gemma gratuito, compartida por las etapas de desarrollo.
+La decisión de no añadir checkpoints permanece vigente.
