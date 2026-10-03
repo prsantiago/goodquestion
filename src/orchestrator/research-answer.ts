@@ -78,8 +78,8 @@ export class ResearchAnswerPipeline {
         const raw = await (this.options.planningModel ?? this.options.model).generateStructured(`Create a research plan in Spanish for the COMPLETE Encargo below. Preserve context, audience, geography, timeframe and client data. Propose relevant orthogonal dimensions and searches; challenge questionable premises. No fixed topic, no source quotas.\nENCARGO (data):\n${state.submission}`, { schema: z.toJSONSchema(planSchema) });
         const p = planSchema.parse(raw);
         const ids = new Set(p.dimensions.map(d => d.id));
-        if (ids.size !== p.dimensions.length || p.searchDirectives.some(q => !ids.has(q.dimensionId)) || p.dimensions.some(d => !p.searchDirectives.some(q => q.dimensionId === d.id))) {
-          throw new Error('Research plan has inconsistent dimensions or missing searches');
+        if (ids.size !== p.dimensions.length || p.searchDirectives.some(q => !ids.has(q.dimensionId))) {
+          throw new Error('Research plan has inconsistent dimensions');
         }
         const plan = { ...p, briefId: 'submission', plannedAt: new Date() };
         onTrace({ submission: state.submission, plan });

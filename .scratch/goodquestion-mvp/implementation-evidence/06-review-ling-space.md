@@ -50,3 +50,12 @@ el fallback autorizado. Se conservan borradores y motivos; los controles
 posteriores estructurales y semánticos permanecen obligatorios. No hay
 aprobación prematura ni alcance ajeno al ticket 06. Pruebas del adaptador y
 HTTP RED→GREEN; suite completa actual: 104 pruebas PASS, build/typecheck PASS.
+
+## Dimensiones de datos aportados: revisión adicional
+
+Referencia WIP contra `202ac00`. Standards PASS y Spec PASS, cero hallazgos.
+Se elimina la obligación de buscar por cada dimensión, que exigía verificación
+externa de datos aportados pese al encargo. El plan sigue exigiendo búsquedas,
+IDs válidos y lectura externa. La evaluación de cobertura y sus lagunas no
+cambia; los datos del cliente no acreditan por sí solos cobertura externa.
+Prueba HTTP RED→GREEN. Suite: 105 pruebas PASS; build/typecheck PASS.

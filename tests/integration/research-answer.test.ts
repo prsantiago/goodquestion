@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 describe('Encargo → respuesta investigada', () => {
-  it.each([{ rejectAudit: false, corruptCitation: false, percentFigure: true }, { rejectAudit: false, corruptCitation: false, percentFigure: false }, { rejectAudit: false, corruptCitation: true }, { rejectAudit: true, corruptCitation: false }])('conserva el encargo y comprueba su respaldo (%j)', async ({ rejectAudit, corruptCitation, percentFigure }) => {
+  it.each([{ rejectAudit: false, corruptCitation: false, clientOnlyDimension: true }, { rejectAudit: false, corruptCitation: false, percentFigure: true }, { rejectAudit: false, corruptCitation: false, percentFigure: false }, { rejectAudit: false, corruptCitation: true }, { rejectAudit: true, corruptCitation: false }])('conserva el encargo y comprueba su respaldo (%j)', async ({ rejectAudit, corruptCitation, percentFigure, clientOnlyDimension }) => {
     const brief = '¿Cómo cambia el consumo?\nAudiencia: vecinos\nÁmbito: España\nCliente: consumo propio 18 kWh.\nAño,Consumo\n2025,18';
     const sourceText = percentFigure ? "El consumo observado fue 42,5 % en 2025. Los datos propios no se verifican mediante el informe." : "El consumo observado fue 42,5 kWh en 2025. Los datos propios no se verifican mediante el informe.";
     const source = 'https://example.org/consumo';
@@ -29,6 +29,7 @@ describe('Encargo → respuesta investigada', () => {
         answer: [{ text: 'La medición externa es 42,5 kWh; los 18 kWh aportados tienen otra procedencia.', claimIds: ['c1', 'c2'] }],
         disagreements: [], unresolvedGaps: ['No hay una segunda medición independiente.'], followUpQueries: []
       };
+      if (clientOnlyDimension && 'searchDirectives' in output) output.searchDirectives = output.searchDirectives.filter(q => q.dimensionId !== 'hogar');
       if (percentFigure && 'claims' in output) {
         const c = output.claims[0]; c.statement = "La cuota observada fue 42,5 % en 2025."; c.citations[0].quote = "El consumo observado fue 42,5 % en 2025."; c.figures[0] = { ...c.figures[0], value: "42.5%", unit: "%", quote: c.citations[0].quote };
         output.answer[0].text = "La cuota externa es 42,5 %; los 18 kWh aportados tienen otra procedencia.";
