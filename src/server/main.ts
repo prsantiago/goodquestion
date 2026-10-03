@@ -1,26 +1,62 @@
-import { createResearchApp } from './research-app.js';
-import { OpenRouterModel, AUTHORIZED_MODELS } from '../adapters/llm/openrouter.js';
-import { ExaResearchTool } from '../adapters/search/exa.js';
+import { createResearchApp } from "./research-app.js";
+import {
+  OpenRouterModel,
+  AUTHORIZED_MODELS,
+} from "../adapters/llm/openrouter.js";
+import { ExaResearchTool } from "../adapters/search/exa.js";
 
 export function startServer() {
-  const key = (name: string) => { const value = process.env[name]?.trim(); if (!value) throw new Error(`${name} is required`); return value; };
-  const primary = process.env.GOODQUESTION_MODEL?.trim() || AUTHORIZED_MODELS[0];
-  const fallback = process.env.GOODQUESTION_FALLBACK_MODELS?.split(',').map(m => m.trim()).filter(Boolean) ?? [AUTHORIZED_MODELS[1]];
-  const models = [primary, ...fallback];
-  const apiKey = key('OPENROUTER_API_KEY');
-  const exaKey = key('EXA_API_KEY');
-  const stageModels = (stage: 'planning' | 'research') => {
-    const override = process.env.NODE_ENV === 'production' ? process.env[`GOODQUESTION_${stage.toUpperCase()}_MODEL`]?.trim() : undefined;
-    return override ? [override, ...fallback.filter(m => m !== override)] : models;
+  const key = (name: string) => {
+    const value = process.env[name]?.trim();
+    if (!value) throw new Error(`${name} is required`);
+    return value;
   };
-  const model = () => new OpenRouterModel({ apiKey, models: stageModels('research'), stage: 'research' });
-  const planningModel = () => new OpenRouterModel({ apiKey, models: stageModels('planning'), stage: 'planning' });
-  model(); planningModel();
-  const server = createResearchApp({ model, planningModel, tools: () => new ExaResearchTool({ apiKey: exaKey }),
-    evidenceDir: process.env.GOODQUESTION_EVIDENCE_DIR ?? 'data/research', clientPath: 'dist/web/client.js' });
+  const primary =
+    process.env.GOODQUESTION_MODEL?.trim() || AUTHORIZED_MODELS[0];
+  const fallback = process.env.GOODQUESTION_FALLBACK_MODELS?.split(",")
+    .map((m) => m.trim())
+    .filter(Boolean) ?? [AUTHORIZED_MODELS[1]];
+  const models = [primary, ...fallback];
+  const apiKey = key("OPENROUTER_API_KEY");
+  const exaKey = key("EXA_API_KEY");
+  const stageModels = (stage: "planning" | "research") => {
+    const override =
+      process.env.NODE_ENV === "production"
+        ? process.env[`GOODQUESTION_${stage.toUpperCase()}_MODEL`]?.trim()
+        : undefined;
+    return override
+      ? [override, ...fallback.filter((m) => m !== override)]
+      : models;
+  };
+  const model = () =>
+    new OpenRouterModel({
+      apiKey,
+      models: stageModels("research"),
+      stage: "research",
+    });
+  const planningModel = () =>
+    new OpenRouterModel({
+      apiKey,
+      models: stageModels("planning"),
+      stage: "planning",
+    });
+  model();
+  planningModel();
+  const server = createResearchApp({
+    model,
+    planningModel,
+    tools: () => new ExaResearchTool({ apiKey: exaKey }),
+    evidenceDir: process.env.GOODQUESTION_EVIDENCE_DIR ?? "data/research",
+    clientPath: "dist/web/client.js",
+  });
   const port = Number(process.env.PORT ?? 3000);
-  if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error('Invalid PORT');
-  server.listen(port, () => console.log(`GoodQuestion investigación: http://localhost:${port} · ${models.join(' → ')} · Exa Auto`));
+  if (!Number.isInteger(port) || port < 0 || port > 65535)
+    throw new Error("Invalid PORT");
+  server.listen(port, () =>
+    console.log(
+      `GoodQuestion investigación: http://localhost:${port} · ${models.join(" → ")} · Exa Auto`,
+    ),
+  );
   return server;
 }
 startServer();

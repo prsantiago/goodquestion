@@ -1,11 +1,15 @@
-import http, { type IncomingMessage, type ServerResponse, type Server } from 'node:http';
-import type { EmailTransport } from '../adapters/email/index.js';
-import type { StoryJobStore } from '../adapters/storage/job-store.js';
-import { InMemoryJobStore } from '../adapters/storage/job-store.js';
-import { MockEmailTransport } from '../adapters/email/index.js';
-import type { ResearchPipeline } from '../orchestrator/pipeline.js';
-import { AsyncStoryRunner } from './runner.js';
-import { type ServerConfig, getServerConfig } from './config.js';
+import http, {
+  type IncomingMessage,
+  type ServerResponse,
+  type Server,
+} from "node:http";
+import type { EmailTransport } from "../adapters/email/index.js";
+import type { StoryJobStore } from "../adapters/storage/job-store.js";
+import { InMemoryJobStore } from "../adapters/storage/job-store.js";
+import { MockEmailTransport } from "../adapters/email/index.js";
+import type { ResearchPipeline } from "../orchestrator/pipeline.js";
+import { AsyncStoryRunner } from "./runner.js";
+import { type ServerConfig, getServerConfig } from "./config.js";
 
 export interface AppOptions {
   store?: StoryJobStore;
@@ -18,28 +22,28 @@ export interface AppOptions {
 
 function parseBody(req: IncomingMessage): Promise<Record<string, unknown>> {
   return new Promise((resolve, reject) => {
-    let raw = '';
-    req.on('data', (chunk) => {
+    let raw = "";
+    req.on("data", (chunk) => {
       raw += chunk;
       // Cap at 10MB
       if (raw.length > 10 * 1024 * 1024) {
         req.destroy();
-        reject(new Error('Payload too large'));
+        reject(new Error("Payload too large"));
       }
     });
-    req.on('end', () => {
+    req.on("end", () => {
       if (!raw.trim()) {
         resolve({});
         return;
       }
-      const contentType = req.headers['content-type'] || '';
-      if (contentType.includes('application/json')) {
+      const contentType = req.headers["content-type"] || "";
+      if (contentType.includes("application/json")) {
         try {
           resolve(JSON.parse(raw));
         } catch {
           resolve({});
         }
-      } else if (contentType.includes('application/x-www-form-urlencoded')) {
+      } else if (contentType.includes("application/x-www-form-urlencoded")) {
         const params = new URLSearchParams(raw);
         const obj: Record<string, unknown> = {};
         for (const [key, val] of params.entries()) {
@@ -50,7 +54,7 @@ function parseBody(req: IncomingMessage): Promise<Record<string, unknown>> {
         resolve({ text: raw });
       }
     });
-    req.on('error', reject);
+    req.on("error", reject);
   });
 }
 
@@ -261,8 +265,8 @@ export function createApp(options: AppOptions = {}): Server {
       return getServerConfig();
     } catch {
       return {
-        deliveryEmail: 'default-recipient@goodquestion.test',
-        baseUrl: 'http://localhost:3000',
+        deliveryEmail: "default-recipient@goodquestion.test",
+        baseUrl: "http://localhost:3000",
         port: 3000,
       };
     }
@@ -271,7 +275,9 @@ export function createApp(options: AppOptions = {}): Server {
   const getRunner = (): AsyncStoryRunner => {
     if (options.runner) return options.runner;
     if (!options.pipeline) {
-      throw new Error('AsyncStoryRunner requires a ResearchPipeline when runner is not pre-configured.');
+      throw new Error(
+        "AsyncStoryRunner requires a ResearchPipeline when runner is not pre-configured.",
+      );
     }
     return new AsyncStoryRunner({
       store,
@@ -281,100 +287,109 @@ export function createApp(options: AppOptions = {}): Server {
     });
   };
 
-  const server = http.createServer(async (req: IncomingMessage, res: ServerResponse) => {
-    const url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
-    const pathname = url.pathname;
-    const method = (req.method || 'GET').toUpperCase();
+  const server = http.createServer(
+    async (req: IncomingMessage, res: ServerResponse) => {
+      const url = new URL(
+        req.url || "/",
+        `http://${req.headers.host || "localhost"}`,
+      );
+      const pathname = url.pathname;
+      const method = (req.method || "GET").toUpperCase();
 
-    // 1. GET / HEAD / -> Single-input landing page
-    if ((method === 'GET' || method === 'HEAD') && pathname === '/') {
-      res.writeHead(200, {
-        'Content-Type': 'text/html; charset=utf-8',
-        'X-Content-Type-Options': 'nosniff',
-      });
-      if (method === 'HEAD') {
-        res.end();
+      // 1. GET / HEAD / -> Single-input landing page
+      if ((method === "GET" || method === "HEAD") && pathname === "/") {
+        res.writeHead(200, {
+          "Content-Type": "text/html; charset=utf-8",
+          "X-Content-Type-Options": "nosniff",
+        });
+        if (method === "HEAD") {
+          res.end();
+          return;
+        }
+        res.end(LANDING_PAGE_HTML);
         return;
       }
-      res.end(LANDING_PAGE_HTML);
-      return;
-    }
 
-    // 2. POST /api/submissions -> Async submission
-    if (method === 'POST' && pathname === '/api/submissions') {
-      try {
-        const body = await parseBody(req);
-        const text = typeof body.text === 'string' ? body.text.trim() : '';
+      // 2. POST /api/submissions -> Async submission
+      if (method === "POST" && pathname === "/api/submissions") {
+        try {
+          const body = await parseBody(req);
+          const text = typeof body.text === "string" ? body.text.trim() : "";
 
-        if (!text) {
-          res.writeHead(400, { 'Content-Type': 'application/json' });
-          res.end(JSON.stringify({ error: 'El encargo no puede estar vacío.' }));
+          if (!text) {
+            res.writeHead(400, { "Content-Type": "application/json" });
+            res.end(
+              JSON.stringify({ error: "El encargo no puede estar vacío." }),
+            );
+            return;
+          }
+
+          const runner = getRunner();
+          const job = await runner.enqueue(text);
+
+          res.writeHead(202, { "Content-Type": "application/json" });
+          res.end(
+            JSON.stringify({
+              jobId: job.id,
+              status: "queued",
+              message: "Encargo recibido y en proceso.",
+            }),
+          );
+        } catch (err) {
+          res.writeHead(500, { "Content-Type": "application/json" });
+          res.end(JSON.stringify({ error: "Internal server error" }));
+        }
+        return;
+      }
+
+      // 3. GET / HEAD /s/:storyId -> Story display
+      const storyMatch = pathname.match(/^\/s\/([^/]+)$/);
+      if ((method === "GET" || method === "HEAD") && storyMatch) {
+        const storyId = storyMatch[1];
+        const artifact = await store.getArtifact(storyId);
+
+        if (!artifact) {
+          res.writeHead(404, {
+            "Content-Type": "text/html; charset=utf-8",
+            "X-Robots-Tag": "noindex, nofollow",
+          });
+          res.end(
+            '<!DOCTYPE html><html><head><meta name="robots" content="noindex, nofollow"><title>Historia no encontrada</title></head><body><h1>404 — Historia no encontrada</h1><p>El enlace solicitado no existe o aún está en preparación.</p></body></html>',
+          );
           return;
         }
 
-        const runner = getRunner();
-        const job = await runner.enqueue(text);
+        // Ensure noindex meta tag is present
+        let html = artifact.html;
+        if (
+          !html.includes('<meta name="robots" content="noindex, nofollow">')
+        ) {
+          html = html.replace(
+            /<head>/i,
+            '<head>\n  <meta name="robots" content="noindex, nofollow">',
+          );
+        }
 
-        res.writeHead(202, { 'Content-Type': 'application/json' });
-        res.end(
-          JSON.stringify({
-            jobId: job.id,
-            status: 'queued',
-            message: 'Encargo recibido y en proceso.',
-          })
-        );
-      } catch (err) {
-        res.writeHead(500, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'Internal server error' }));
-      }
-      return;
-    }
-
-    // 3. GET / HEAD /s/:storyId -> Story display
-    const storyMatch = pathname.match(/^\/s\/([^/]+)$/);
-    if ((method === 'GET' || method === 'HEAD') && storyMatch) {
-      const storyId = storyMatch[1];
-      const artifact = await store.getArtifact(storyId);
-
-      if (!artifact) {
-        res.writeHead(404, {
-          'Content-Type': 'text/html; charset=utf-8',
-          'X-Robots-Tag': 'noindex, nofollow',
+        res.writeHead(200, {
+          "Content-Type": "text/html; charset=utf-8",
+          "X-Robots-Tag": "noindex, nofollow",
         });
-        res.end(
-          '<!DOCTYPE html><html><head><meta name="robots" content="noindex, nofollow"><title>Historia no encontrada</title></head><body><h1>404 — Historia no encontrada</h1><p>El enlace solicitado no existe o aún está en preparación.</p></body></html>'
-        );
+        if (method === "HEAD") {
+          res.end();
+          return;
+        }
+        res.end(html);
         return;
       }
 
-      // Ensure noindex meta tag is present
-      let html = artifact.html;
-      if (!html.includes('<meta name="robots" content="noindex, nofollow">')) {
-        html = html.replace(
-          /<head>/i,
-          '<head>\n  <meta name="robots" content="noindex, nofollow">'
-        );
-      }
-
-      res.writeHead(200, {
-        'Content-Type': 'text/html; charset=utf-8',
-        'X-Robots-Tag': 'noindex, nofollow',
+      // 4. All other endpoints (including /stories, /s, /s/) -> 404 Not Found without listing
+      res.writeHead(404, {
+        "Content-Type": "text/plain; charset=utf-8",
+        "X-Robots-Tag": "noindex, nofollow",
       });
-      if (method === 'HEAD') {
-        res.end();
-        return;
-      }
-      res.end(html);
-      return;
-    }
-
-    // 4. All other endpoints (including /stories, /s, /s/) -> 404 Not Found without listing
-    res.writeHead(404, {
-      'Content-Type': 'text/plain; charset=utf-8',
-      'X-Robots-Tag': 'noindex, nofollow',
-    });
-    res.end('Not Found');
-  });
+      res.end("Not Found");
+    },
+  );
 
   return server;
 }

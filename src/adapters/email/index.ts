@@ -1,6 +1,6 @@
-import net from 'node:net';
-import tls from 'node:tls';
-import crypto from 'node:crypto';
+import net from "node:net";
+import tls from "node:tls";
+import crypto from "node:crypto";
 
 export interface EmailMessage {
   to: string;
@@ -23,8 +23,10 @@ export class MockEmailTransport implements EmailTransport {
 
   async sendMail(message: EmailMessage): Promise<EmailSendResult> {
     this.sentEmails.push({ ...message });
-    if (process.env.NODE_ENV !== 'test') {
-      console.log(`\n📬 [Simulación Email] Notificación enviada a: ${message.to}`);
+    if (process.env.NODE_ENV !== "test") {
+      console.log(
+        `\n📬 [Simulación Email] Notificación enviada a: ${message.to}`,
+      );
       console.log(`📌 Asunto: ${message.subject}`);
       console.log(`🔗 Contenido:\n${message.text}\n`);
     }
@@ -60,7 +62,7 @@ export class WebhookEmailTransport implements EmailTransport {
   constructor(options: WebhookEmailTransportOptions) {
     this.endpoint = options.endpoint;
     this.apiKey = options.apiKey;
-    this.defaultFrom = options.from ?? 'GoodQuestion <noreply@goodquestion.ai>';
+    this.defaultFrom = options.from ?? "GoodQuestion <noreply@goodquestion.ai>";
     this.customHeaders = options.headers ?? {};
     this.fetchFn = options.fetchFn ?? globalThis.fetch;
   }
@@ -68,12 +70,12 @@ export class WebhookEmailTransport implements EmailTransport {
   async sendMail(message: EmailMessage): Promise<EmailSendResult> {
     const from = message.from ?? this.defaultFrom;
     const headers: Record<string, string> = {
-      'Content-Type': 'application/json',
+      "Content-Type": "application/json",
       ...this.customHeaders,
     };
 
     if (this.apiKey) {
-      headers['Authorization'] = `Bearer ${this.apiKey}`;
+      headers["Authorization"] = `Bearer ${this.apiKey}`;
     }
 
     const payload = {
@@ -85,14 +87,16 @@ export class WebhookEmailTransport implements EmailTransport {
     };
 
     const res = await this.fetchFn(this.endpoint, {
-      method: 'POST',
+      method: "POST",
       headers,
       body: JSON.stringify(payload),
     });
 
     if (!res.ok) {
       const errText = await res.text();
-      throw new Error(`Webhook email dispatch failed (${res.status}): ${errText}`);
+      throw new Error(
+        `Webhook email dispatch failed (${res.status}): ${errText}`,
+      );
     }
 
     let messageId = `msg-${Date.now()}`;
@@ -134,17 +138,21 @@ export class SmtpEmailTransport implements EmailTransport {
   }
 
   async sendMail(message: EmailMessage): Promise<EmailSendResult> {
-    const from = message.from ?? this.config.from ?? 'noreply@goodquestion.ai';
-    const messageId = `<${Date.now()}.${crypto.randomBytes(8).toString('hex')}@${this.config.host}>`;
+    const from = message.from ?? this.config.from ?? "noreply@goodquestion.ai";
+    const messageId = `<${Date.now()}.${crypto.randomBytes(8).toString("hex")}@${this.config.host}>`;
 
     return new Promise<EmailSendResult>((resolve, reject) => {
       let socket: net.Socket;
-      let buffer = '';
+      let buffer = "";
       let step = 0;
 
       const timer = setTimeout(() => {
         socket.destroy();
-        reject(new Error(`SMTP connection timed out after ${this.config.timeoutMs}ms`));
+        reject(
+          new Error(
+            `SMTP connection timed out after ${this.config.timeoutMs}ms`,
+          ),
+        );
       }, this.config.timeoutMs);
 
       const cleanup = () => {
@@ -178,7 +186,7 @@ export class SmtpEmailTransport implements EmailTransport {
           case 1: // 250 EHLO response
             if (this.config.user && this.config.pass) {
               step = 2;
-              sendLine('AUTH LOGIN');
+              sendLine("AUTH LOGIN");
             } else {
               step = 4;
               sendLine(`MAIL FROM:<${from}>`);
@@ -186,11 +194,11 @@ export class SmtpEmailTransport implements EmailTransport {
             break;
           case 2: // 334 username prompt
             step = 3;
-            sendLine(Buffer.from(this.config.user!).toString('base64'));
+            sendLine(Buffer.from(this.config.user!).toString("base64"));
             break;
           case 3: // 334 password prompt
             step = 4;
-            sendLine(Buffer.from(this.config.pass!).toString('base64'));
+            sendLine(Buffer.from(this.config.pass!).toString("base64"));
             break;
           case 4: // 235 Auth success or 250 MAIL FROM response
             step = 5;
@@ -202,7 +210,7 @@ export class SmtpEmailTransport implements EmailTransport {
             break;
           case 6: // 250 RCPT TO accepted
             step = 7;
-            sendLine('DATA');
+            sendLine("DATA");
             break;
           case 7: // 354 Start mail input
             step = 8;
@@ -212,16 +220,16 @@ export class SmtpEmailTransport implements EmailTransport {
               `Subject: ${message.subject}`,
               `Message-ID: ${messageId}`,
               `Date: ${new Date().toUTCString()}`,
-              'MIME-Version: 1.0',
-              'Content-Type: text/html; charset=UTF-8',
-            ].join('\r\n');
+              "MIME-Version: 1.0",
+              "Content-Type: text/html; charset=UTF-8",
+            ].join("\r\n");
 
             const body = `${headers}\r\n\r\n${message.html}\r\n.`;
             sendLine(body);
             break;
           case 8: // 250 Message accepted for delivery
             step = 9;
-            sendLine('QUIT');
+            sendLine("QUIT");
             break;
           case 9: // 221 Service closing transmission channel
             cleanup();
@@ -231,15 +239,15 @@ export class SmtpEmailTransport implements EmailTransport {
       };
 
       const onData = (data: Buffer) => {
-        buffer += data.toString('utf-8');
-        const lines = buffer.split('\r\n');
-        buffer = lines.pop() ?? '';
+        buffer += data.toString("utf-8");
+        const lines = buffer.split("\r\n");
+        buffer = lines.pop() ?? "";
 
         for (const line of lines) {
           const match = line.match(/^(\d{3})([ -])(.*)$/);
           if (match) {
             const code = parseInt(match[1], 10);
-            const isContinuation = match[2] === '-';
+            const isContinuation = match[2] === "-";
             if (!isContinuation) {
               handleResponse(code, match[3]);
             }
@@ -256,7 +264,7 @@ export class SmtpEmailTransport implements EmailTransport {
             port,
             servername: this.config.host,
           },
-          () => {}
+          () => {},
         );
       } else {
         socket = net.connect(
@@ -264,13 +272,13 @@ export class SmtpEmailTransport implements EmailTransport {
             host: this.config.host,
             port,
           },
-          () => {}
+          () => {},
         );
       }
 
-      socket.on('data', onData);
-      socket.on('error', onError);
-      socket.on('close', () => {
+      socket.on("data", onData);
+      socket.on("error", onError);
+      socket.on("close", () => {
         cleanup();
         if (step >= 8) {
           resolve({ messageId });

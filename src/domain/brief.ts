@@ -10,7 +10,7 @@ export interface RawSubmission {
 
 export interface ClientEvidenceData {
   id: string;
-  format: 'csv' | 'markdown_table' | 'key_values' | 'unstructured';
+  format: "csv" | "markdown_table" | "key_values" | "unstructured";
   rawSnippet: string;
   parsedHeaders?: string[];
   parsedRows?: string[][];

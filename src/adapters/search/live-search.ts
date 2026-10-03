@@ -4,12 +4,12 @@ import type {
   SearchQueryOptions,
   SearchResultItem,
   SearchTool,
-} from '../../domain/search.js';
+} from "../../domain/search.js";
 
 export interface LiveSearchOptions {
   apiKey?: string;
   endpoint?: string;
-  provider?: 'exa' | 'brave' | 'tavily' | 'serper' | 'searxng' | 'custom';
+  provider?: "exa" | "brave" | "tavily" | "serper" | "searxng" | "custom";
   fetchFn?: typeof fetch;
   timeoutMs?: number;
 }
@@ -17,53 +17,66 @@ export interface LiveSearchOptions {
 export class LiveSearchTool implements SearchTool {
   private apiKey: string;
   private endpoint?: string;
-  private provider: 'exa' | 'brave' | 'tavily' | 'serper' | 'searxng' | 'custom';
+  private provider:
+    "exa" | "brave" | "tavily" | "serper" | "searxng" | "custom";
   private fetchFn: typeof fetch;
   private timeoutMs: number;
 
   constructor(options?: LiveSearchOptions) {
-    this.apiKey = options?.apiKey ??
+    this.apiKey =
+      options?.apiKey ??
       [
         process.env.EXA_API_KEY,
         process.env.TAVILY_API_KEY,
         process.env.BRAVE_SEARCH_API_KEY,
         process.env.BRAVE_API_KEY,
         process.env.SERPER_API_KEY,
-      ].map((key) => key?.trim()).find(Boolean) ?? '';
+      ]
+        .map((key) => key?.trim())
+        .find(Boolean) ??
+      "";
 
     this.provider =
       options?.provider ??
       (process.env.EXA_API_KEY?.trim()
-        ? 'exa'
-        : process.env.TAVILY_API_KEY?.trim() || options?.apiKey?.startsWith('tvly-')
-        ? 'tavily'
-        : process.env.BRAVE_SEARCH_API_KEY?.trim() || process.env.BRAVE_API_KEY?.trim()
-          ? 'brave'
-          : process.env.SERPER_API_KEY?.trim()
-            ? 'serper'
-            : options?.endpoint
-              ? 'custom'
-              : 'brave');
+        ? "exa"
+        : process.env.TAVILY_API_KEY?.trim() ||
+            options?.apiKey?.startsWith("tvly-")
+          ? "tavily"
+          : process.env.BRAVE_SEARCH_API_KEY?.trim() ||
+              process.env.BRAVE_API_KEY?.trim()
+            ? "brave"
+            : process.env.SERPER_API_KEY?.trim()
+              ? "serper"
+              : options?.endpoint
+                ? "custom"
+                : "brave");
 
     this.endpoint = options?.endpoint;
     this.fetchFn = options?.fetchFn ?? globalThis.fetch;
     this.timeoutMs = options?.timeoutMs ?? 10000;
   }
 
-  async search(query: string, options?: SearchQueryOptions): Promise<SearchResultItem[]> {
+  async search(
+    query: string,
+    options?: SearchQueryOptions,
+  ): Promise<SearchResultItem[]> {
     const limit = options?.maxResults ?? 5;
 
     try {
-      if (this.provider === 'exa') {
+      if (this.provider === "exa") {
         return await this.searchExa(query, limit);
       }
-      if (this.provider === 'tavily') {
+      if (this.provider === "tavily") {
         return await this.searchTavily(query, limit);
       }
-      if (this.provider === 'serper') {
+      if (this.provider === "serper") {
         return await this.searchSerper(query, limit);
       }
-      if (this.provider === 'searxng' || (this.provider === 'custom' && this.endpoint)) {
+      if (
+        this.provider === "searxng" ||
+        (this.provider === "custom" && this.endpoint)
+      ) {
         return await this.searchCustom(query, limit);
       }
       // Default to Brave
@@ -74,28 +87,36 @@ export class LiveSearchTool implements SearchTool {
     }
   }
 
-  private async searchExa(query: string, limit: number): Promise<SearchResultItem[]> {
+  private async searchExa(
+    query: string,
+    limit: number,
+  ): Promise<SearchResultItem[]> {
     if (!this.apiKey) {
       return [];
     }
 
-    const res = await this.fetchFn(this.endpoint ?? 'https://api.exa.ai/search', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'x-api-key': this.apiKey,
+    const res = await this.fetchFn(
+      this.endpoint ?? "https://api.exa.ai/search",
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-api-key": this.apiKey,
+        },
+        body: JSON.stringify({
+          query,
+          type: "auto",
+          numResults: limit,
+          contents: { highlights: true },
+        }),
+        signal: AbortSignal.timeout(this.timeoutMs),
       },
-      body: JSON.stringify({
-        query,
-        type: 'auto',
-        numResults: limit,
-        contents: { highlights: true },
-      }),
-      signal: AbortSignal.timeout(this.timeoutMs),
-    });
+    );
 
     if (!res.ok) {
-      throw new Error(`Exa Search API error (${res.status}): ${await res.text()}`);
+      throw new Error(
+        `Exa Search API error (${res.status}): ${await res.text()}`,
+      );
     }
 
     const data = (await res.json()) as {
@@ -110,32 +131,39 @@ export class LiveSearchTool implements SearchTool {
     return (data.results ?? []).slice(0, limit).map((result) => ({
       title: result.title ?? result.url,
       url: result.url,
-      snippet: result.highlights?.join('\n') ?? '',
+      snippet: result.highlights?.join("\n") ?? "",
       publishedDate: result.publishedDate,
       sourceDomain: extractDomain(result.url),
     }));
   }
 
-  private async searchBrave(query: string, limit: number): Promise<SearchResultItem[]> {
+  private async searchBrave(
+    query: string,
+    limit: number,
+  ): Promise<SearchResultItem[]> {
     if (!this.apiKey) {
       return [];
     }
 
-    const url = new URL(this.endpoint ?? 'https://api.search.brave.com/res/v1/web/search');
-    url.searchParams.set('q', query);
-    url.searchParams.set('count', String(Math.min(limit, 20)));
+    const url = new URL(
+      this.endpoint ?? "https://api.search.brave.com/res/v1/web/search",
+    );
+    url.searchParams.set("q", query);
+    url.searchParams.set("count", String(Math.min(limit, 20)));
 
     const res = await this.fetchFn(url.toString(), {
-      method: 'GET',
+      method: "GET",
       headers: {
-        Accept: 'application/json',
-        'X-Subscription-Token': this.apiKey,
+        Accept: "application/json",
+        "X-Subscription-Token": this.apiKey,
       },
       signal: AbortSignal.timeout(this.timeoutMs),
     });
 
     if (!res.ok) {
-      throw new Error(`Brave Search API error (${res.status}): ${await res.text()}`);
+      throw new Error(
+        `Brave Search API error (${res.status}): ${await res.text()}`,
+      );
     }
 
     const data = (await res.json()) as {
@@ -159,28 +187,33 @@ export class LiveSearchTool implements SearchTool {
     }));
   }
 
-  private async searchTavily(query: string, limit: number): Promise<SearchResultItem[]> {
+  private async searchTavily(
+    query: string,
+    limit: number,
+  ): Promise<SearchResultItem[]> {
     if (!this.apiKey) {
       return [];
     }
 
-    const endpoint = this.endpoint ?? 'https://api.tavily.com/search';
+    const endpoint = this.endpoint ?? "https://api.tavily.com/search";
     const res = await this.fetchFn(endpoint, {
-      method: 'POST',
+      method: "POST",
       headers: {
-        'Content-Type': 'application/json',
+        "Content-Type": "application/json",
       },
       body: JSON.stringify({
         api_key: this.apiKey,
         query,
         max_results: limit,
-        search_depth: 'basic',
+        search_depth: "basic",
       }),
       signal: AbortSignal.timeout(this.timeoutMs),
     });
 
     if (!res.ok) {
-      throw new Error(`Tavily Search API error (${res.status}): ${await res.text()}`);
+      throw new Error(
+        `Tavily Search API error (${res.status}): ${await res.text()}`,
+      );
     }
 
     const data = (await res.json()) as {
@@ -202,17 +235,20 @@ export class LiveSearchTool implements SearchTool {
     }));
   }
 
-  private async searchSerper(query: string, limit: number): Promise<SearchResultItem[]> {
+  private async searchSerper(
+    query: string,
+    limit: number,
+  ): Promise<SearchResultItem[]> {
     if (!this.apiKey) {
       return [];
     }
 
-    const endpoint = this.endpoint ?? 'https://google.serper.dev/search';
+    const endpoint = this.endpoint ?? "https://google.serper.dev/search";
     const res = await this.fetchFn(endpoint, {
-      method: 'POST',
+      method: "POST",
       headers: {
-        'Content-Type': 'application/json',
-        'X-API-KEY': this.apiKey,
+        "Content-Type": "application/json",
+        "X-API-KEY": this.apiKey,
       },
       body: JSON.stringify({
         q: query,
@@ -244,30 +280,35 @@ export class LiveSearchTool implements SearchTool {
     }));
   }
 
-  private async searchCustom(query: string, limit: number): Promise<SearchResultItem[]> {
+  private async searchCustom(
+    query: string,
+    limit: number,
+  ): Promise<SearchResultItem[]> {
     if (!this.endpoint) {
       return [];
     }
 
     const url = new URL(this.endpoint);
-    url.searchParams.set('q', query);
-    url.searchParams.set('format', 'json');
+    url.searchParams.set("q", query);
+    url.searchParams.set("format", "json");
 
     const headers: Record<string, string> = {
-      Accept: 'application/json',
+      Accept: "application/json",
     };
     if (this.apiKey) {
-      headers['Authorization'] = `Bearer ${this.apiKey}`;
+      headers["Authorization"] = `Bearer ${this.apiKey}`;
     }
 
     const res = await this.fetchFn(url.toString(), {
-      method: 'GET',
+      method: "GET",
       headers,
       signal: AbortSignal.timeout(this.timeoutMs),
     });
 
     if (!res.ok) {
-      throw new Error(`Custom search error (${res.status}): ${await res.text()}`);
+      throw new Error(
+        `Custom search error (${res.status}): ${await res.text()}`,
+      );
     }
 
     const data = (await res.json()) as {
@@ -281,10 +322,10 @@ export class LiveSearchTool implements SearchTool {
 
     const results = data.results ?? [];
     return results.slice(0, limit).map((r) => ({
-      title: r.title ?? 'Untitled',
-      url: r.url ?? '',
-      snippet: r.content ?? r.snippet ?? '',
-      sourceDomain: extractDomain(r.url ?? ''),
+      title: r.title ?? "Untitled",
+      url: r.url ?? "",
+      snippet: r.content ?? r.snippet ?? "",
+      sourceDomain: extractDomain(r.url ?? ""),
     }));
   }
 }
@@ -306,7 +347,7 @@ export class LivePageFetcher implements PageFetcher {
     this.timeoutMs = options?.timeoutMs ?? 10000;
     this.userAgent =
       options?.userAgent ??
-      'GoodQuestion-Bot/1.0 (+https://goodquestion.ai; research and factual synthesis)';
+      "GoodQuestion-Bot/1.0 (+https://goodquestion.ai; research and factual synthesis)";
     this.fetchFn = options?.fetchFn ?? globalThis.fetch;
     this.maxContentLength = options?.maxContentLength ?? 50000;
   }
@@ -314,11 +355,12 @@ export class LivePageFetcher implements PageFetcher {
   async fetchPage(url: string): Promise<FetchedPage> {
     try {
       const res = await this.fetchFn(url, {
-        method: 'GET',
+        method: "GET",
         headers: {
-          'User-Agent': this.userAgent,
-          Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
-          'Accept-Language': 'es,en;q=0.9',
+          "User-Agent": this.userAgent,
+          Accept:
+            "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+          "Accept-Language": "es,en;q=0.9",
         },
         signal: AbortSignal.timeout(this.timeoutMs),
       });
@@ -327,7 +369,7 @@ export class LivePageFetcher implements PageFetcher {
         return {
           url,
           title: `HTTP ${res.status}`,
-          content: '',
+          content: "",
           fetchedAt: new Date(),
           httpStatus: res.status,
         };
@@ -335,7 +377,10 @@ export class LivePageFetcher implements PageFetcher {
 
       const rawHtml = await res.text();
       const title = extractHtmlTitle(rawHtml) || extractDomain(url);
-      const textContent = cleanHtmlToText(rawHtml).slice(0, this.maxContentLength);
+      const textContent = cleanHtmlToText(rawHtml).slice(
+        0,
+        this.maxContentLength,
+      );
 
       return {
         url,
@@ -347,8 +392,8 @@ export class LivePageFetcher implements PageFetcher {
     } catch (err) {
       return {
         url,
-        title: 'Error de conexión',
-        content: '',
+        title: "Error de conexión",
+        content: "",
         fetchedAt: new Date(),
         httpStatus: 500,
       };
@@ -367,36 +412,36 @@ function extractDomain(urlStr: string): string {
 
 function extractHtmlTitle(html: string): string {
   const match = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
-  if (!match) return '';
+  if (!match) return "";
   return decodeHtmlEntities(match[1].trim());
 }
 
 function cleanHtmlToText(html: string): string {
   return html
-    .replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, ' ')
-    .replace(/<style\b[^<]*(?:(?!<\/style>)<[^<]*)*<\/style>/gi, ' ')
-    .replace(/<svg\b[^<]*(?:(?!<\/svg>)<[^<]*)*<\/svg>/gi, ' ')
-    .replace(/<noscript\b[^<]*(?:(?!<\/noscript>)<[^<]*)*<\/noscript>/gi, ' ')
-    .replace(/<header\b[^<]*(?:(?!<\/header>)<[^<]*)*<\/header>/gi, ' ')
-    .replace(/<footer\b[^<]*(?:(?!<\/footer>)<[^<]*)*<\/footer>/gi, ' ')
-    .replace(/<nav\b[^<]*(?:(?!<\/nav>)<[^<]*)*<\/nav>/gi, ' ')
-    .replace(/<[^>]+>/g, ' ')
-    .replace(/&nbsp;/gi, ' ')
-    .replace(/&amp;/gi, '&')
-    .replace(/&lt;/gi, '<')
-    .replace(/&gt;/gi, '>')
+    .replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, " ")
+    .replace(/<style\b[^<]*(?:(?!<\/style>)<[^<]*)*<\/style>/gi, " ")
+    .replace(/<svg\b[^<]*(?:(?!<\/svg>)<[^<]*)*<\/svg>/gi, " ")
+    .replace(/<noscript\b[^<]*(?:(?!<\/noscript>)<[^<]*)*<\/noscript>/gi, " ")
+    .replace(/<header\b[^<]*(?:(?!<\/header>)<[^<]*)*<\/header>/gi, " ")
+    .replace(/<footer\b[^<]*(?:(?!<\/footer>)<[^<]*)*<\/footer>/gi, " ")
+    .replace(/<nav\b[^<]*(?:(?!<\/nav>)<[^<]*)*<\/nav>/gi, " ")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&nbsp;/gi, " ")
+    .replace(/&amp;/gi, "&")
+    .replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">")
     .replace(/&quot;/gi, '"')
     .replace(/&#039;/gi, "'")
-    .replace(/\s+/g, ' ')
+    .replace(/\s+/g, " ")
     .trim();
 }
 
 function decodeHtmlEntities(str: string): string {
   return str
-    .replace(/&amp;/gi, '&')
-    .replace(/&lt;/gi, '<')
-    .replace(/&gt;/gi, '>')
+    .replace(/&amp;/gi, "&")
+    .replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">")
     .replace(/&quot;/gi, '"')
     .replace(/&#039;/gi, "'")
-    .replace(/&nbsp;/gi, ' ');
+    .replace(/&nbsp;/gi, " ");
 }

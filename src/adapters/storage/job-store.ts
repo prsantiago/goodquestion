@@ -1,5 +1,5 @@
-import crypto from 'node:crypto';
-import type { BuiltStoryArtifact } from '../../domain/artifact.js';
+import crypto from "node:crypto";
+import type { BuiltStoryArtifact } from "../../domain/artifact.js";
 
 /**
  * Generates a cryptographically secure, unguessable identifier.
@@ -7,18 +7,18 @@ import type { BuiltStoryArtifact } from '../../domain/artifact.js';
  * encoded as base64url (24 characters, URL-safe: [A-Za-z0-9_-]).
  */
 export function generateUnguessableId(): string {
-  return crypto.randomBytes(18).toString('base64url');
+  return crypto.randomBytes(18).toString("base64url");
 }
 
 export type JobStatus =
-  | 'queued'
-  | 'planning'
-  | 'researching'
-  | 'storyboarding'
-  | 'building'
-  | 'verifying'
-  | 'completed'
-  | 'failed';
+  | "queued"
+  | "planning"
+  | "researching"
+  | "storyboarding"
+  | "building"
+  | "verifying"
+  | "completed"
+  | "failed";
 
 export interface StoryJob {
   id: string;
@@ -49,7 +49,7 @@ export class InMemoryJobStore implements StoryJobStore {
     const job: StoryJob = {
       id,
       rawText,
-      status: 'queued',
+      status: "queued",
       recipientEmail,
       createdAt: new Date(),
     };
@@ -75,7 +75,10 @@ export class InMemoryJobStore implements StoryJobStore {
     return { ...updated };
   }
 
-  async saveArtifact(storyId: string, artifact: BuiltStoryArtifact): Promise<void> {
+  async saveArtifact(
+    storyId: string,
+    artifact: BuiltStoryArtifact,
+  ): Promise<void> {
     this.artifacts.set(storyId, { ...artifact });
   }
 

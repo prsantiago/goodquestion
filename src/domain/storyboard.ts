@@ -1,22 +1,22 @@
-import type { IngestedBrief } from './brief.js';
-import type { EvidenceBase, SourceReference } from './evidence.js';
+import type { IngestedBrief } from "./brief.js";
+import type { EvidenceBase, SourceReference } from "./evidence.js";
 
 export type SceneType =
-  | 'hook'
-  | 'premise_challenge'
-  | 'data_exploration'
-  | 'disagreement'
-  | 'synthesis'
-  | 'verdict';
+  | "hook"
+  | "premise_challenge"
+  | "data_exploration"
+  | "disagreement"
+  | "synthesis"
+  | "verdict";
 
 export type VisualType =
-  | 'comparison_bars'
-  | 'metric_cards'
-  | 'timeline_evolution'
-  | 'tension_balance'
-  | 'quadrant_matrix'
-  | 'network_flow'
-  | 'source_drawer';
+  | "comparison_bars"
+  | "metric_cards"
+  | "timeline_evolution"
+  | "tension_balance"
+  | "quadrant_matrix"
+  | "network_flow"
+  | "source_drawer";
 
 export interface VisualStateStep {
   stepIndex: number;
@@ -64,12 +64,14 @@ export interface Storyboard {
 }
 
 export interface StorytellingAgent {
-  createStoryboard(evidence: EvidenceBase, brief?: IngestedBrief): Promise<Storyboard>;
+  createStoryboard(
+    evidence: EvidenceBase,
+    brief?: IngestedBrief,
+  ): Promise<Storyboard>;
   reviseStoryboard?(
     storyboard: Storyboard,
     evidence: EvidenceBase,
-    revisions: import('./review.js').RevisionRequest[],
-    brief?: IngestedBrief
+    revisions: import("./review.js").RevisionRequest[],
+    brief?: IngestedBrief,
   ): Promise<Storyboard>;
 }
-

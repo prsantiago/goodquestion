@@ -1,16 +1,24 @@
-import type { EvidenceBase } from '../domain/evidence.js';
+import type { EvidenceBase } from "../domain/evidence.js";
 
 export class SimpleReportPresenter {
   render(evidence: EvidenceBase): string {
-    const { plan, sources, figures, claims, disagreements, clientEvidenceEvaluation, coverageSummary } = evidence;
+    const {
+      plan,
+      sources,
+      figures,
+      claims,
+      disagreements,
+      clientEvidenceEvaluation,
+      coverageSummary,
+    } = evidence;
 
     const escapeHtml = (str: string): string =>
       str
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;')
-        .replace(/'/g, '&#039;');
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#039;");
 
     const clientClaims = claims.filter((c) => c.isClientProvided);
     const researchClaims = claims.filter((c) => !c.isClientProvided);
@@ -165,9 +173,9 @@ export class SimpleReportPresenter {
         ${plan.dimensions
           .map(
             (dim) =>
-              `<li><strong>${escapeHtml(dim.name)}</strong>: ${escapeHtml(dim.description)}</li>`
+              `<li><strong>${escapeHtml(dim.name)}</strong>: ${escapeHtml(dim.description)}</li>`,
           )
-          .join('\n')}
+          .join("\n")}
       </ul>
     </section>
 
@@ -181,7 +189,7 @@ export class SimpleReportPresenter {
               : `<span class="badge badge-med">Medición</span>`;
             const singleSourceBadge = fig.isSingleSource
               ? `<span class="badge badge-single">Fuente única</span>`
-              : '';
+              : "";
 
             return `
           <div class="figure-card">
@@ -192,14 +200,14 @@ export class SimpleReportPresenter {
             </div>
             <div class="figure-val">${escapeHtml(String(fig.value))}</div>
             <div class="figure-meta">
-              <span>Periodo: ${escapeHtml(fig.timeframe ?? 'Reciente')}</span> |
+              <span>Periodo: ${escapeHtml(fig.timeframe ?? "Reciente")}</span> |
               <span>Fuente: <a href="${escapeHtml(fig.sourceUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(fig.sourceName)}</a></span>
             </div>
-            ${fig.quoteContext ? `<p class="figure-quote"><em>«${escapeHtml(fig.quoteContext)}»</em></p>` : ''}
+            ${fig.quoteContext ? `<p class="figure-quote"><em>«${escapeHtml(fig.quoteContext)}»</em></p>` : ""}
           </div>
         `;
           })
-          .join('\n')}
+          .join("\n")}
       </div>
     </section>
 
@@ -227,28 +235,29 @@ export class SimpleReportPresenter {
           </div>
           <p style="margin-top: 1rem;"><strong>Síntesis:</strong> ${escapeHtml(dis.synthesisNotes)}</p>
         </div>
-      `
+      `,
         )
-        .join('\n')}
+        .join("\n")}
     </section>
     `
-        : ''
+        : ""
     }
 
     ${
-      clientClaims.length > 0 || clientEvidenceEvaluation.confirmedPoints.length > 0
+      clientClaims.length > 0 ||
+      clientEvidenceEvaluation.confirmedPoints.length > 0
         ? `
     <section>
       <h2>Evidencia del Cliente</h2>
       <p>Datos aportados directamente por el usuario integrados en el análisis:</p>
       <ul>
-        ${clientEvidenceEvaluation.confirmedPoints.map((pt) => `<li>${escapeHtml(pt)}</li>`).join('\n')}
-        ${clientClaims.map((c) => `<li><span class="badge badge-client">Dato del cliente</span> ${escapeHtml(c.statement)}</li>`).join('\n')}
+        ${clientEvidenceEvaluation.confirmedPoints.map((pt) => `<li>${escapeHtml(pt)}</li>`).join("\n")}
+        ${clientClaims.map((c) => `<li><span class="badge badge-client">Dato del cliente</span> ${escapeHtml(c.statement)}</li>`).join("\n")}
       </ul>
-      <p class="figure-meta">${escapeHtml(clientEvidenceEvaluation.contextualizedPoints.join(' '))}</p>
+      <p class="figure-meta">${escapeHtml(clientEvidenceEvaluation.contextualizedPoints.join(" "))}</p>
     </section>
     `
-        : ''
+        : ""
     }
 
     <section>
@@ -259,11 +268,11 @@ export class SimpleReportPresenter {
             (s) => `
           <li>
             <a href="${escapeHtml(s.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(s.title || s.domain)}</a>
-            <span class="figure-meta">(${escapeHtml(s.domain)}${s.isPrimarySource ? ' - Fuente Primaria' : ''}${s.publishedDate ? ` - ${escapeHtml(s.publishedDate)}` : ''})</span>
+            <span class="figure-meta">(${escapeHtml(s.domain)}${s.isPrimarySource ? " - Fuente Primaria" : ""}${s.publishedDate ? ` - ${escapeHtml(s.publishedDate)}` : ""})</span>
           </li>
-        `
+        `,
           )
-          .join('\n')}
+          .join("\n")}
       </ul>
     </section>
   </div>

@@ -1,5 +1,5 @@
-import type { EvidenceBase } from './evidence.js';
-import type { Storyboard } from './storyboard.js';
+import type { EvidenceBase } from "./evidence.js";
+import type { Storyboard } from "./storyboard.js";
 
 export interface BuiltStoryArtifact {
   storyId: string;
@@ -18,12 +18,14 @@ export interface BuiltStoryArtifact {
 }
 
 export interface StoryBuilder {
-  build(storyboard: Storyboard, evidence: EvidenceBase): Promise<BuiltStoryArtifact>;
+  build(
+    storyboard: Storyboard,
+    evidence: EvidenceBase,
+  ): Promise<BuiltStoryArtifact>;
   reviseArtifact?(
     storyboard: Storyboard,
     artifact: BuiltStoryArtifact,
     evidence: EvidenceBase,
-    revisions: import('./review.js').RevisionRequest[]
+    revisions: import("./review.js").RevisionRequest[],
   ): Promise<BuiltStoryArtifact>;
 }
-

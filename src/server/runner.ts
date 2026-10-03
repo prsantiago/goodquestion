@@ -1,8 +1,8 @@
-import type { EmailTransport } from '../adapters/email/index.js';
-import type { StoryJob, StoryJobStore } from '../adapters/storage/job-store.js';
-import { generateUnguessableId } from '../adapters/storage/job-store.js';
-import type { ResearchPipeline } from '../orchestrator/pipeline.js';
-import type { ServerConfig } from './config.js';
+import type { EmailTransport } from "../adapters/email/index.js";
+import type { StoryJob, StoryJobStore } from "../adapters/storage/job-store.js";
+import { generateUnguessableId } from "../adapters/storage/job-store.js";
+import type { ResearchPipeline } from "../orchestrator/pipeline.js";
+import type { ServerConfig } from "./config.js";
 
 export interface AsyncStoryRunnerOptions {
   store: StoryJobStore;
@@ -25,7 +25,9 @@ export class AsyncStoryRunner {
   }
 
   private getConfig(): ServerConfig {
-    return typeof this.configSource === 'function' ? this.configSource() : this.configSource;
+    return typeof this.configSource === "function"
+      ? this.configSource()
+      : this.configSource;
   }
 
   async enqueue(rawText: string): Promise<StoryJob> {
@@ -35,7 +37,10 @@ export class AsyncStoryRunner {
     // Launch background execution decoupled from the client connection
     void this.processJob(job.id).catch((err) => {
       // In production or tests, error is logged or handled internally without unhandled rejection
-      console.error(`[AsyncStoryRunner] Error processing background job ${job.id}:`, err);
+      console.error(
+        `[AsyncStoryRunner] Error processing background job ${job.id}:`,
+        err,
+      );
     });
 
     return job;
@@ -49,7 +54,7 @@ export class AsyncStoryRunner {
     }
 
     try {
-      await this.store.updateJob(jobId, { status: 'planning' });
+      await this.store.updateJob(jobId, { status: "planning" });
 
       const result = await this.pipeline.run({ rawText: job.rawText });
 
@@ -59,7 +64,7 @@ export class AsyncStoryRunner {
       const storyUrl = `${config.baseUrl}/s/${storyId}`;
 
       await this.store.updateJob(jobId, {
-        status: 'completed',
+        status: "completed",
         storyId,
         storyUrl,
         completedAt: new Date(),
@@ -73,7 +78,7 @@ export class AsyncStoryRunner {
       });
     } catch (err) {
       await this.store.updateJob(jobId, {
-        status: 'failed',
+        status: "failed",
         error: err instanceof Error ? err.message : String(err),
         completedAt: new Date(),
       });

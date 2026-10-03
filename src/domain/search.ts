@@ -8,11 +8,14 @@ export interface SearchResultItem {
 
 export interface SearchQueryOptions {
   maxResults?: number;
-  searchType?: 'general' | 'academic' | 'news';
+  searchType?: "general" | "academic" | "news";
 }
 
 export interface SearchTool {
-  search(query: string, options?: SearchQueryOptions): Promise<SearchResultItem[]>;
+  search(
+    query: string,
+    options?: SearchQueryOptions,
+  ): Promise<SearchResultItem[]>;
 }
 
 export interface FetchedPage {

@@ -1,4 +1,10 @@
-import type { FetchedPage, PageFetcher, SearchQueryOptions, SearchResultItem, SearchTool } from '../../domain/search.js';
+import type {
+  FetchedPage,
+  PageFetcher,
+  SearchQueryOptions,
+  SearchResultItem,
+  SearchTool,
+} from "../../domain/search.js";
 
 export interface FixtureRule {
   queryPattern: RegExp | string;
@@ -16,12 +22,15 @@ export class MockSearchTool implements SearchTool {
     this.rules.push(rule);
   }
 
-  async search(query: string, options?: SearchQueryOptions): Promise<SearchResultItem[]> {
+  async search(
+    query: string,
+    options?: SearchQueryOptions,
+  ): Promise<SearchResultItem[]> {
     const matchedResults: SearchResultItem[] = [];
 
     for (const rule of this.rules) {
       const matches =
-        typeof rule.queryPattern === 'string'
+        typeof rule.queryPattern === "string"
           ? query.toLowerCase().includes(rule.queryPattern.toLowerCase())
           : rule.queryPattern.test(query);
 
@@ -31,7 +40,9 @@ export class MockSearchTool implements SearchTool {
     }
 
     // Deduplicate by URL
-    const unique = Array.from(new Map(matchedResults.map((item) => [item.url, item])).values());
+    const unique = Array.from(
+      new Map(matchedResults.map((item) => [item.url, item])).values(),
+    );
     const limit = options?.maxResults ?? unique.length;
     return unique.slice(0, limit);
   }
@@ -40,7 +51,9 @@ export class MockSearchTool implements SearchTool {
 export class MockPageFetcher implements PageFetcher {
   private pages: Map<string, FetchedPage>;
 
-  constructor(initialPages?: Map<string, FetchedPage> | Record<string, FetchedPage>) {
+  constructor(
+    initialPages?: Map<string, FetchedPage> | Record<string, FetchedPage>,
+  ) {
     if (initialPages instanceof Map) {
       this.pages = new Map(initialPages);
     } else if (initialPages) {
@@ -62,8 +75,8 @@ export class MockPageFetcher implements PageFetcher {
 
     return {
       url,
-      title: 'Not Found',
-      content: '',
+      title: "Not Found",
+      content: "",
       fetchedAt: new Date(),
       httpStatus: 404,
     };

@@ -3,10 +3,10 @@ import type {
   ModelGenerateOptions,
   ModelMessage,
   ModelStructuredOptions,
-} from '../../domain/model.js';
+} from "../../domain/model.js";
 
 export interface MockCallRecord {
-  method: 'generateText' | 'generateStructured';
+  method: "generateText" | "generateStructured";
   prompt: string | ModelMessage[];
   options?: ModelGenerateOptions | ModelStructuredOptions<unknown>;
   timestamp: Date;
@@ -72,19 +72,19 @@ export class DeterministicMockModel implements ModelAdapter {
   }
 
   private extractPromptText(prompt: string | ModelMessage[]): string {
-    if (typeof prompt === 'string') {
+    if (typeof prompt === "string") {
       return prompt;
     }
-    return prompt.map((m) => `${m.role}: ${m.content}`).join('\n');
+    return prompt.map((m) => `${m.role}: ${m.content}`).join("\n");
   }
 
   async generateText(
     prompt: string | ModelMessage[],
-    options?: ModelGenerateOptions
+    options?: ModelGenerateOptions,
   ): Promise<string> {
     const promptText = this.extractPromptText(prompt);
     this.calls.push({
-      method: 'generateText',
+      method: "generateText",
       prompt,
       options,
       timestamp: new Date(),
@@ -96,14 +96,16 @@ export class DeterministicMockModel implements ModelAdapter {
 
     for (const rule of this.textRules) {
       const isMatch =
-        typeof rule.match === 'string'
+        typeof rule.match === "string"
           ? promptText.toLowerCase().includes(rule.match.toLowerCase())
           : rule.match instanceof RegExp
             ? rule.match.test(promptText)
             : rule.match(promptText);
 
       if (isMatch) {
-        return typeof rule.response === 'function' ? rule.response(promptText) : rule.response;
+        return typeof rule.response === "function"
+          ? rule.response(promptText)
+          : rule.response;
       }
     }
 
@@ -112,11 +114,11 @@ export class DeterministicMockModel implements ModelAdapter {
 
   async generateStructured<T>(
     prompt: string | ModelMessage[],
-    options?: ModelStructuredOptions<T>
+    options?: ModelStructuredOptions<T>,
   ): Promise<T> {
     const promptText = this.extractPromptText(prompt);
     this.calls.push({
-      method: 'generateStructured',
+      method: "generateStructured",
       prompt,
       options,
       timestamp: new Date(),
@@ -128,16 +130,18 @@ export class DeterministicMockModel implements ModelAdapter {
 
     for (const rule of this.structuredRules) {
       const isMatch =
-        typeof rule.match === 'string'
+        typeof rule.match === "string"
           ? promptText.toLowerCase().includes(rule.match.toLowerCase())
           : rule.match instanceof RegExp
             ? rule.match.test(promptText)
             : rule.match(promptText);
 
       if (isMatch) {
-        return (typeof rule.response === 'function'
-          ? rule.response(promptText)
-          : rule.response) as T;
+        return (
+          typeof rule.response === "function"
+            ? rule.response(promptText)
+            : rule.response
+        ) as T;
       }
     }
 

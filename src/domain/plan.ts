@@ -1,12 +1,12 @@
-import type { IngestedBrief } from './brief.js';
+import type { IngestedBrief } from "./brief.js";
 
 export type SearchIntent =
-  | 'primary_source'
-  | 'official_statistics'
-  | 'academic_paper'
-  | 'corporate_filing'
-  | 'contrarian_view'
-  | 'client_data_verification';
+  | "primary_source"
+  | "official_statistics"
+  | "academic_paper"
+  | "corporate_filing"
+  | "contrarian_view"
+  | "client_data_verification";
 
 export interface ResearchPlanDimension {
   id: string;

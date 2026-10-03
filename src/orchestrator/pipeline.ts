@@ -1,19 +1,23 @@
-import { DefaultStoryBuilder } from '../agents/builder.js';
-import { DefaultDoubleCheckAgent } from '../agents/doublecheck.js';
-import { DefaultInputParser } from '../agents/parser.js';
-import { DefaultPlanningAgent } from '../agents/planner.js';
-import { DefaultResearchAgent } from '../agents/researcher.js';
-import { DefaultStorytellingAgent } from '../agents/storyteller.js';
-import type { BuiltStoryArtifact, StoryBuilder } from '../domain/artifact.js';
-import type { IngestedBrief, InputParser, RawSubmission } from '../domain/brief.js';
-import type { EvidenceBase, ResearchAgent } from '../domain/evidence.js';
-import type { PlanningAgent, ResearchPlan } from '../domain/plan.js';
-import type { DoubleCheckAgent, DoubleCheckReport } from '../domain/review.js';
-import type { PageFetcher, SearchTool } from '../domain/search.js';
-import type { Storyboard, StorytellingAgent } from '../domain/storyboard.js';
-import type { ModelAdapter } from '../domain/model.js';
-import { NarrativeReportPresenter } from '../presentation/narrative-report.js';
-import { SimpleReportPresenter } from '../presentation/simple-report.js';
+import { DefaultStoryBuilder } from "../agents/builder.js";
+import { DefaultDoubleCheckAgent } from "../agents/doublecheck.js";
+import { DefaultInputParser } from "../agents/parser.js";
+import { DefaultPlanningAgent } from "../agents/planner.js";
+import { DefaultResearchAgent } from "../agents/researcher.js";
+import { DefaultStorytellingAgent } from "../agents/storyteller.js";
+import type { BuiltStoryArtifact, StoryBuilder } from "../domain/artifact.js";
+import type {
+  IngestedBrief,
+  InputParser,
+  RawSubmission,
+} from "../domain/brief.js";
+import type { EvidenceBase, ResearchAgent } from "../domain/evidence.js";
+import type { PlanningAgent, ResearchPlan } from "../domain/plan.js";
+import type { DoubleCheckAgent, DoubleCheckReport } from "../domain/review.js";
+import type { PageFetcher, SearchTool } from "../domain/search.js";
+import type { Storyboard, StorytellingAgent } from "../domain/storyboard.js";
+import type { ModelAdapter } from "../domain/model.js";
+import { NarrativeReportPresenter } from "../presentation/narrative-report.js";
+import { SimpleReportPresenter } from "../presentation/simple-report.js";
 
 export interface ResearchPipelineOptions {
   model?: ModelAdapter;
@@ -41,7 +45,6 @@ export interface ResearchPipelineResult {
   narrativeHtml: string;
 }
 
-
 export class ResearchPipeline {
   private parser: InputParser;
   private planner: PlanningAgent;
@@ -57,14 +60,17 @@ export class ResearchPipeline {
   constructor(options: ResearchPipelineOptions) {
     this.parser = options.parser ?? new DefaultInputParser();
     this.planner = options.planner ?? new DefaultPlanningAgent(options.model);
-    this.researcher = options.researcher ?? new DefaultResearchAgent(options.model);
-    this.storyteller = options.storyteller ?? new DefaultStorytellingAgent(options.model);
+    this.researcher =
+      options.researcher ?? new DefaultResearchAgent(options.model);
+    this.storyteller =
+      options.storyteller ?? new DefaultStorytellingAgent(options.model);
     this.builder = options.builder ?? new DefaultStoryBuilder();
     this.doubleCheck = options.doubleCheck ?? new DefaultDoubleCheckAgent();
     this.searchTool = options.searchTool;
     this.pageFetcher = options.pageFetcher;
     this.presenter = options.presenter ?? new SimpleReportPresenter();
-    this.narrativePresenter = options.narrativePresenter ?? new NarrativeReportPresenter();
+    this.narrativePresenter =
+      options.narrativePresenter ?? new NarrativeReportPresenter();
   }
 
   async run(submission: RawSubmission): Promise<ResearchPipelineResult> {
@@ -74,11 +80,17 @@ export class ResearchPipeline {
       plan,
       this.searchTool,
       this.pageFetcher,
-      brief.clientEvidence
+      brief.clientEvidence,
     );
     const htmlReport = this.presenter.render(evidence);
-    const initialStoryboard = await this.storyteller.createStoryboard(evidence, brief);
-    const initialArtifact = await this.builder.build(initialStoryboard, evidence);
+    const initialStoryboard = await this.storyteller.createStoryboard(
+      evidence,
+      brief,
+    );
+    const initialArtifact = await this.builder.build(
+      initialStoryboard,
+      evidence,
+    );
 
     const { finalStoryboard, finalArtifact, reviewHistory } =
       await this.doubleCheck.reviewAndRepair(
@@ -86,10 +98,13 @@ export class ResearchPipeline {
         initialArtifact,
         evidence,
         this.storyteller,
-        this.builder
+        this.builder,
       );
 
-    const narrativeHtml = this.narrativePresenter.render(finalStoryboard, evidence);
+    const narrativeHtml = this.narrativePresenter.render(
+      finalStoryboard,
+      evidence,
+    );
     const doubleCheckReport = reviewHistory[reviewHistory.length - 1];
 
     return {

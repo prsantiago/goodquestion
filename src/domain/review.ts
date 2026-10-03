@@ -1,18 +1,18 @@
-import type { BuiltStoryArtifact, StoryBuilder } from './artifact.js';
-import type { EvidenceBase } from './evidence.js';
-import type { Storyboard, StorytellingAgent } from './storyboard.js';
+import type { BuiltStoryArtifact, StoryBuilder } from "./artifact.js";
+import type { EvidenceBase } from "./evidence.js";
+import type { Storyboard, StorytellingAgent } from "./storyboard.js";
 
-export type RevisionTarget = 'storytelling' | 'design';
+export type RevisionTarget = "storytelling" | "design";
 
 export type RevisionIssueType =
-  | 'unbacked_figure'
-  | 'factual_inaccuracy'
-  | 'missing_nuance_badge'
-  | 'tone_or_premise_misalignment'
-  | 'scroll_trigger_mismatch'
-  | 'missing_visual_canvas'
-  | 'broken_citation_link'
-  | 'visual_contrast_or_overflow';
+  | "unbacked_figure"
+  | "factual_inaccuracy"
+  | "missing_nuance_badge"
+  | "tone_or_premise_misalignment"
+  | "scroll_trigger_mismatch"
+  | "missing_visual_canvas"
+  | "broken_citation_link"
+  | "visual_contrast_or_overflow";
 
 export interface RevisionRequest {
   target: RevisionTarget;
@@ -41,7 +41,7 @@ export interface DoubleCheckAgent {
   review(
     storyboard: Storyboard,
     artifact: BuiltStoryArtifact,
-    evidence: EvidenceBase
+    evidence: EvidenceBase,
   ): Promise<DoubleCheckReport>;
 
   reviewAndRepair(
@@ -49,6 +49,6 @@ export interface DoubleCheckAgent {
     artifact: BuiltStoryArtifact,
     evidence: EvidenceBase,
     storyteller: StorytellingAgent,
-    builder: StoryBuilder
+    builder: StoryBuilder,
   ): Promise<DoubleCheckRepairResult>;
 }

@@ -1,13 +1,13 @@
-import type { ClientEvidenceData } from './brief.js';
-import type { ResearchPlan } from './plan.js';
-import type { PageFetcher, SearchTool } from './search.js';
+import type { ClientEvidenceData } from "./brief.js";
+import type { ResearchPlan } from "./plan.js";
+import type { PageFetcher, SearchTool } from "./search.js";
 
 export type EvidenceCategory =
-  | 'measurement'
-  | 'projection'
-  | 'expert_consensus'
-  | 'client_data'
-  | 'disagreement';
+  | "measurement"
+  | "projection"
+  | "expert_consensus"
+  | "client_data"
+  | "disagreement";
 
 export interface Figure {
   id: string;
@@ -15,7 +15,7 @@ export interface Figure {
   value: string | number;
   unit?: string;
   timeframe?: string;
-  kind: 'measurement' | 'projection';
+  kind: "measurement" | "projection";
   isProjection: boolean;
   isSingleSource: boolean;
   sourceUrl: string;
@@ -49,7 +49,7 @@ export interface Claim {
   figures: Figure[];
   category: EvidenceCategory;
   isClientProvided: boolean;
-  confidence: 'high' | 'moderate' | 'limited';
+  confidence: "high" | "moderate" | "limited";
 }
 
 export interface SourceReference {
@@ -75,7 +75,7 @@ export interface EvidenceBase {
   coverageSummary: {
     dimensionsCovered: string[];
     unresolvedGaps: string[];
-    premiseVerdict: 'confirmed' | 'refuted' | 'nuanced';
+    premiseVerdict: "confirmed" | "refuted" | "nuanced";
     verdictRationale: string;
   };
 }
@@ -85,6 +85,6 @@ export interface ResearchAgent {
     plan: ResearchPlan,
     searchTool: SearchTool,
     fetcher: PageFetcher,
-    clientEvidence?: ClientEvidenceData[]
+    clientEvidence?: ClientEvidenceData[],
   ): Promise<EvidenceBase>;
 }

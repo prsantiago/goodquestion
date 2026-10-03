@@ -1,5 +1,5 @@
 export interface ModelMessage {
-  role: 'system' | 'user' | 'assistant';
+  role: "system" | "user" | "assistant";
   content: string;
 }
 
@@ -10,7 +10,9 @@ export interface ModelGenerateOptions {
   stopSequences?: string[];
 }
 
-export interface ModelStructuredOptions<T = unknown> extends ModelGenerateOptions {
+export interface ModelStructuredOptions<
+  T = unknown,
+> extends ModelGenerateOptions {
   schema?: Record<string, unknown>;
   schemaName?: string;
   /** Reject unusable structured output before the adapter accepts a model attempt. */
@@ -20,11 +22,11 @@ export interface ModelStructuredOptions<T = unknown> extends ModelGenerateOption
 export interface ModelAdapter {
   generateText(
     prompt: string | ModelMessage[],
-    options?: ModelGenerateOptions
+    options?: ModelGenerateOptions,
   ): Promise<string>;
 
   generateStructured<T>(
     prompt: string | ModelMessage[],
-    options?: ModelStructuredOptions<T>
+    options?: ModelStructuredOptions<T>,
   ): Promise<T>;
 }

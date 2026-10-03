@@ -1,18 +1,26 @@
-import type { EvidenceBase, Figure } from '../domain/evidence.js';
-import type { SceneDefinition, Storyboard } from '../domain/storyboard.js';
+import type { EvidenceBase, Figure } from "../domain/evidence.js";
+import type { SceneDefinition, Storyboard } from "../domain/storyboard.js";
 
 export class NarrativeReportPresenter {
   render(storyboard: Storyboard, evidence: EvidenceBase): string {
-    const { title, subtitle, question, targetAudience, narrativeArcSummary, scenes, allCitations, estimatedReadMinutes } =
-      storyboard;
+    const {
+      title,
+      subtitle,
+      question,
+      targetAudience,
+      narrativeArcSummary,
+      scenes,
+      allCitations,
+      estimatedReadMinutes,
+    } = storyboard;
 
     const escapeHtml = (str: string): string =>
       str
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;')
-        .replace(/'/g, '&#039;');
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#039;");
 
     const figureMap = new Map<string, Figure>();
     for (const f of evidence.figures) {
@@ -20,12 +28,12 @@ export class NarrativeReportPresenter {
     }
 
     const sceneTypeLabels: Record<string, string> = {
-      hook: 'Gancho Narrativo',
-      premise_challenge: 'Cuestionamiento de Premisa',
-      data_exploration: 'Exploración Dimensional',
-      disagreement: 'Tensión en el Debate',
-      synthesis: 'Síntesis Argumental',
-      verdict: 'Veredicto y Conclusión',
+      hook: "Gancho Narrativo",
+      premise_challenge: "Cuestionamiento de Premisa",
+      data_exploration: "Exploración Dimensional",
+      disagreement: "Tensión en el Debate",
+      synthesis: "Síntesis Argumental",
+      verdict: "Veredicto y Conclusión",
     };
 
     const renderNuanceBadges = (scene: SceneDefinition): string => {
@@ -42,7 +50,7 @@ export class NarrativeReportPresenter {
       if (scene.nuanceFlags.containsDisagreement) {
         badges.push('<span class="badge badge-disagree">En debate</span>');
       }
-      return badges.join(' ');
+      return badges.join(" ");
     };
 
     return `<!DOCTYPE html>
@@ -289,7 +297,7 @@ export class NarrativeReportPresenter {
         </div>
 
         <div class="narration">
-          ${scene.narrationParagraphs.map((p) => `<p>${escapeHtml(p)}</p>`).join('\n')}
+          ${scene.narrationParagraphs.map((p) => `<p>${escapeHtml(p)}</p>`).join("\n")}
         </div>
 
         <div class="takeaway-box">
@@ -307,12 +315,12 @@ export class NarrativeReportPresenter {
                 : '<span class="badge badge-med">Medición</span>';
               const singleBadge = fig.isSingleSource
                 ? '<span class="badge badge-single">Fuente única</span>'
-                : '';
+                : "";
 
               return `
             <div class="figure-card">
               <div>${projBadge} ${singleBadge}</div>
-              <div class="figure-val">${escapeHtml(String(fig.value))}${fig.unit ? ` ${escapeHtml(fig.unit)}` : ''}</div>
+              <div class="figure-val">${escapeHtml(String(fig.value))}${fig.unit ? ` ${escapeHtml(fig.unit)}` : ""}</div>
               <div><strong>${escapeHtml(fig.metricName)}</strong></div>
               <div class="figure-source">
                 Fuente: <a href="${escapeHtml(fig.sourceUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(fig.sourceName)}</a>
@@ -320,10 +328,10 @@ export class NarrativeReportPresenter {
             </div>
           `;
             })
-            .join('\n')}
+            .join("\n")}
         </div>
         `
-            : ''
+            : ""
         }
 
         <div class="visual-hook-box">
@@ -331,14 +339,14 @@ export class NarrativeReportPresenter {
           <div>${escapeHtml(scene.visualSpec.accessibleDescription)}</div>
           ${
             scene.visualSpec.scrollSteps.length > 0
-              ? `<div><em>Puntos de scroll interactivos: ${scene.visualSpec.scrollSteps.map((s) => `[${s.triggerScrollRatio * 100}%: ${escapeHtml(s.action)}]`).join(' → ')}</em></div>`
-              : ''
+              ? `<div><em>Puntos de scroll interactivos: ${scene.visualSpec.scrollSteps.map((s) => `[${s.triggerScrollRatio * 100}%: ${escapeHtml(s.action)}]`).join(" → ")}</em></div>`
+              : ""
           }
         </div>
       </section>
       `;
         })
-        .join('\n')}
+        .join("\n")}
     </main>
 
     <footer class="sources-section">
@@ -349,11 +357,11 @@ export class NarrativeReportPresenter {
             (c) => `
           <li>
             <a href="${escapeHtml(c.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(c.title || c.domain)}</a>
-            <span style="color: var(--muted); font-size: 0.85rem;">(${escapeHtml(c.domain)}${c.isPrimarySource ? ' • Fuente Primaria' : ''})</span>
+            <span style="color: var(--muted); font-size: 0.85rem;">(${escapeHtml(c.domain)}${c.isPrimarySource ? " • Fuente Primaria" : ""})</span>
           </li>
-        `
+        `,
           )
-          .join('\n')}
+          .join("\n")}
       </ul>
     </footer>
   </div>

@@ -1,26 +1,32 @@
-import { generateUnguessableId } from '../adapters/storage/job-store.js';
-import type { BuiltStoryArtifact, StoryBuilder } from '../domain/artifact.js';
-import type { EvidenceBase, Figure, SourceReference } from '../domain/evidence.js';
-import type { RevisionRequest } from '../domain/review.js';
+import { generateUnguessableId } from "../adapters/storage/job-store.js";
+import type { BuiltStoryArtifact, StoryBuilder } from "../domain/artifact.js";
+import type {
+  EvidenceBase,
+  Figure,
+  SourceReference,
+} from "../domain/evidence.js";
+import type { RevisionRequest } from "../domain/review.js";
 import type {
   SceneDefinition,
   Storyboard,
   VisualSpec,
   VisualStateStep,
-} from '../domain/storyboard.js';
-
+} from "../domain/storyboard.js";
 
 function escapeHtml(str: string): string {
   return str
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#039;');
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#039;");
 }
 
 export class DefaultStoryBuilder implements StoryBuilder {
-  async build(storyboard: Storyboard, evidence: EvidenceBase): Promise<BuiltStoryArtifact> {
+  async build(
+    storyboard: Storyboard,
+    evidence: EvidenceBase,
+  ): Promise<BuiltStoryArtifact> {
     const storyId = generateUnguessableId();
     const figuresMap = new Map<string, Figure>();
     for (const f of evidence.figures) {
@@ -32,9 +38,12 @@ export class DefaultStoryBuilder implements StoryBuilder {
 
     const scenesHtml = storyboard.scenes
       .map((scene) => this.renderScene(scene, figuresMap))
-      .join('\n');
+      .join("\n");
 
-    const citationsHtml = this.renderCitationsSection(storyboard.allCitations, evidence.figures);
+    const citationsHtml = this.renderCitationsSection(
+      storyboard.allCitations,
+      evidence.figures,
+    );
 
     const html = `<!DOCTYPE html>
 <html lang="es">
@@ -97,19 +106,28 @@ ${jsInline}
       },
       stats: {
         sceneCount: storyboard.scenes.length,
-        visualCount: storyboard.scenes.filter((s) => s.visualSpec && s.visualSpec.visualType).length,
+        visualCount: storyboard.scenes.filter(
+          (s) => s.visualSpec && s.visualSpec.visualType,
+        ).length,
         citationCount: storyboard.allCitations.length,
         builtAt: new Date(),
       },
     };
   }
 
-  private renderScene(scene: SceneDefinition, figuresMap: Map<string, Figure>): string {
+  private renderScene(
+    scene: SceneDefinition,
+    figuresMap: Map<string, Figure>,
+  ): string {
     const boundFigures = scene.boundFigureIds
       .map((id) => figuresMap.get(id))
       .filter((f): f is Figure => Boolean(f));
 
-    const visualHtml = this.renderVisualComponent(scene.id, scene.visualSpec, boundFigures);
+    const visualHtml = this.renderVisualComponent(
+      scene.id,
+      scene.visualSpec,
+      boundFigures,
+    );
 
     const stepsHtml = this.renderNarrativeSteps(scene, boundFigures);
 
@@ -130,19 +148,23 @@ ${jsInline}
     </section>`;
   }
 
-  private renderNarrativeSteps(scene: SceneDefinition, boundFigures: Figure[]): string {
-    const steps = scene.visualSpec.scrollSteps.length > 0
-      ? scene.visualSpec.scrollSteps
-      : [
-          {
-            stepIndex: 0,
-            triggerScrollRatio: 0.2,
-            action: 'default_view',
-            highlightedFigureIds: scene.boundFigureIds,
-            visualDataPatch: {},
-            caption: scene.visualSpec.accessibleDescription,
-          },
-        ];
+  private renderNarrativeSteps(
+    scene: SceneDefinition,
+    boundFigures: Figure[],
+  ): string {
+    const steps =
+      scene.visualSpec.scrollSteps.length > 0
+        ? scene.visualSpec.scrollSteps
+        : [
+            {
+              stepIndex: 0,
+              triggerScrollRatio: 0.2,
+              action: "default_view",
+              highlightedFigureIds: scene.boundFigureIds,
+              visualDataPatch: {},
+              caption: scene.visualSpec.accessibleDescription,
+            },
+          ];
 
     return steps
       .map((step, idx) => {
@@ -151,15 +173,22 @@ ${jsInline}
           steps.length === 1
             ? scene.narrationParagraphs
             : scene.narrationParagraphs.slice(
-                Math.floor((idx * scene.narrationParagraphs.length) / steps.length),
-                Math.floor(((idx + 1) * scene.narrationParagraphs.length) / steps.length) || scene.narrationParagraphs.length
+                Math.floor(
+                  (idx * scene.narrationParagraphs.length) / steps.length,
+                ),
+                Math.floor(
+                  ((idx + 1) * scene.narrationParagraphs.length) / steps.length,
+                ) || scene.narrationParagraphs.length,
               );
 
-        const paragraphsHtml = (stepParagraphs.length > 0 ? stepParagraphs : scene.narrationParagraphs)
+        const paragraphsHtml = (
+          stepParagraphs.length > 0 ? stepParagraphs : scene.narrationParagraphs
+        )
           .map((p) => `<p class="narrative-paragraph">${escapeHtml(p)}</p>`)
-          .join('\n');
+          .join("\n");
 
-        const figuresHtml = boundFigures.length > 0 ? this.renderStepFigures(boundFigures) : '';
+        const figuresHtml =
+          boundFigures.length > 0 ? this.renderStepFigures(boundFigures) : "";
 
         const sceneBadges = this.renderSceneBadges(scene);
 
@@ -169,7 +198,7 @@ ${jsInline}
                data-action="${escapeHtml(step.action)}"
                data-trigger-ratio="${step.triggerScrollRatio}"
                data-patch='${escapeHtml(JSON.stringify(step.visualDataPatch))}'
-               data-caption="${escapeHtml(step.caption || '')}">
+               data-caption="${escapeHtml(step.caption || "")}">
             <div class="step-header">
               <span class="step-num">Escena ${scene.sceneNumber} · Paso ${idx + 1}</span>
               ${sceneBadges}
@@ -184,7 +213,7 @@ ${jsInline}
             ${figuresHtml}
           </div>`;
       })
-      .join('\n');
+      .join("\n");
   }
 
   private renderStepFigures(figures: Figure[]): string {
@@ -192,33 +221,41 @@ ${jsInline}
       .map((f) => {
         const badges: string[] = [];
         if (f.isProjection) {
-          badges.push('<span class="badge badge-projection">[Proyección]</span>');
+          badges.push(
+            '<span class="badge badge-projection">[Proyección]</span>',
+          );
         } else {
-          badges.push('<span class="badge badge-measurement">[Medición]</span>');
+          badges.push(
+            '<span class="badge badge-measurement">[Medición]</span>',
+          );
         }
 
         if (f.isSingleSource) {
-          badges.push('<span class="badge badge-single-source">[Fuente única]</span>');
+          badges.push(
+            '<span class="badge badge-single-source">[Fuente única]</span>',
+          );
         }
 
-        if (f.sourceUrl.startsWith('client:')) {
-          badges.push('<span class="badge badge-client-data">[Dato del cliente]</span>');
+        if (f.sourceUrl.startsWith("client:")) {
+          badges.push(
+            '<span class="badge badge-client-data">[Dato del cliente]</span>',
+          );
         }
 
-        const sourceLink = f.sourceUrl.startsWith('client:')
+        const sourceLink = f.sourceUrl.startsWith("client:")
           ? `<span class="source-link client-source">${escapeHtml(f.sourceName)}</span>`
           : `<a href="${escapeHtml(f.sourceUrl)}" target="_blank" rel="noopener noreferrer" class="source-citation-link">${escapeHtml(f.sourceName)} ↗</a>`;
 
         return `              <div class="figure-card" data-figure-id="${f.id}">
-                <div class="figure-badges">${badges.join(' ')}</div>
+                <div class="figure-badges">${badges.join(" ")}</div>
                 <div class="figure-main">
                   <span class="figure-metric">${escapeHtml(f.metricName)}:</span>
-                  <span class="figure-value">${escapeHtml(String(f.value))}${f.unit ? ` ${escapeHtml(f.unit)}` : ''}</span>
+                  <span class="figure-value">${escapeHtml(String(f.value))}${f.unit ? ` ${escapeHtml(f.unit)}` : ""}</span>
                 </div>
                 <div class="figure-source">Fuente: ${sourceLink}</div>
               </div>`;
       })
-      .join('\n');
+      .join("\n");
 
     return `            <div class="step-figures">
               <h4 class="figures-heading">Evidencia y Cifras Vinculadas:</h4>
@@ -235,31 +272,37 @@ ${jsInline}
       badges.push('<span class="badge badge-projection">[Proyección]</span>');
     }
     if (scene.nuanceFlags.containsSingleSource) {
-      badges.push('<span class="badge badge-single-source">[Fuente única]</span>');
+      badges.push(
+        '<span class="badge badge-single-source">[Fuente única]</span>',
+      );
     }
     if (scene.nuanceFlags.containsClientData) {
-      badges.push('<span class="badge badge-client-data">[Dato del cliente]</span>');
+      badges.push(
+        '<span class="badge badge-client-data">[Dato del cliente]</span>',
+      );
     }
-    return badges.length > 0 ? `<div class="scene-badges">${badges.join(' ')}</div>` : '';
+    return badges.length > 0
+      ? `<div class="scene-badges">${badges.join(" ")}</div>`
+      : "";
   }
 
   private renderVisualComponent(
     sceneId: string,
     spec: VisualSpec,
-    boundFigures: Figure[]
+    boundFigures: Figure[],
   ): string {
     switch (spec.visualType) {
-      case 'metric_cards':
+      case "metric_cards":
         return this.renderMetricCards(spec, boundFigures);
-      case 'comparison_bars':
+      case "comparison_bars":
         return this.renderComparisonBars(spec, boundFigures);
-      case 'timeline_evolution':
+      case "timeline_evolution":
         return this.renderTimelineEvolution(spec, boundFigures);
-      case 'tension_balance':
+      case "tension_balance":
         return this.renderTensionBalance(spec);
-      case 'quadrant_matrix':
+      case "quadrant_matrix":
         return this.renderQuadrantMatrix(spec);
-      case 'network_flow':
+      case "network_flow":
         return this.renderNetworkFlow(spec);
       default:
         return `<div class="visual-generic" data-type="${escapeHtml(spec.visualType)}"><p>${escapeHtml(spec.accessibleDescription)}</p></div>`;
@@ -267,7 +310,12 @@ ${jsInline}
   }
 
   private renderMetricCards(spec: VisualSpec, boundFigures: Figure[]): string {
-    const initialMetrics = (spec.initialData.metrics as Array<{ label: string; value: string | number; unit?: string }>) || [];
+    const initialMetrics =
+      (spec.initialData.metrics as Array<{
+        label: string;
+        value: string | number;
+        unit?: string;
+      }>) || [];
     const metricsToRender =
       initialMetrics.length > 0
         ? initialMetrics
@@ -281,11 +329,11 @@ ${jsInline}
       .map(
         (m, idx) => `
         <div class="metric-card-item" data-metric-index="${idx}">
-          <div class="metric-card-value">${escapeHtml(String(m.value))}${m.unit ? ` <span class="metric-unit">${escapeHtml(m.unit)}</span>` : ''}</div>
+          <div class="metric-card-value">${escapeHtml(String(m.value))}${m.unit ? ` <span class="metric-unit">${escapeHtml(m.unit)}</span>` : ""}</div>
           <div class="metric-card-label">${escapeHtml(m.label)}</div>
-        </div>`
+        </div>`,
       )
-      .join('\n');
+      .join("\n");
 
     return `<div class="visual-metric-cards">
       <div class="cards-grid">
@@ -294,14 +342,21 @@ ${jsInline}
     </div>`;
   }
 
-  private renderComparisonBars(spec: VisualSpec, boundFigures: Figure[]): string {
-    const categories = (spec.initialData.categories as string[]) || boundFigures.map((f) => f.metricName);
-    const rawValues = (spec.initialData.values as Array<number | string>) || boundFigures.map((f) => f.value);
-    const unit = (spec.initialData.unit as string) || '';
+  private renderComparisonBars(
+    spec: VisualSpec,
+    boundFigures: Figure[],
+  ): string {
+    const categories =
+      (spec.initialData.categories as string[]) ||
+      boundFigures.map((f) => f.metricName);
+    const rawValues =
+      (spec.initialData.values as Array<number | string>) ||
+      boundFigures.map((f) => f.value);
+    const unit = (spec.initialData.unit as string) || "";
 
     const numericValues = rawValues.map((v) => {
-      if (typeof v === 'number') return v;
-      const parsed = parseFloat(String(v).replace(/[^0-9.-]/g, ''));
+      if (typeof v === "number") return v;
+      const parsed = parseFloat(String(v).replace(/[^0-9.-]/g, ""));
       return isNaN(parsed) ? 10 : parsed;
     });
 
@@ -312,17 +367,20 @@ ${jsInline}
       .map((cat, idx) => {
         const val = numericValues[idx] || 0;
         const displayVal = rawValues[idx];
-        const barWidth = Math.max(20, Math.round((val / maxValue) * barWidthMax));
+        const barWidth = Math.max(
+          20,
+          Math.round((val / maxValue) * barWidthMax),
+        );
         const yPos = 40 + idx * 70;
 
         return `
         <g class="bar-group" data-category="${escapeHtml(cat)}" data-index="${idx}">
           <text x="30" y="${yPos + 18}" class="bar-label">${escapeHtml(cat)}</text>
           <rect class="bar-rect" x="120" y="${yPos}" width="${barWidth}" height="28" rx="6" data-value="${val}" />
-          <text x="${130 + barWidth}" y="${yPos + 20}" class="bar-value-text">${escapeHtml(String(displayVal))}${unit ? ` ${escapeHtml(unit)}` : ''}</text>
+          <text x="${130 + barWidth}" y="${yPos + 20}" class="bar-value-text">${escapeHtml(String(displayVal))}${unit ? ` ${escapeHtml(unit)}` : ""}</text>
         </g>`;
       })
-      .join('\n');
+      .join("\n");
 
     return `<div class="visual-comparison-bars">
       <svg viewBox="0 0 520 220" class="bars-svg" role="img" aria-label="${escapeHtml(spec.accessibleDescription)}">
@@ -332,8 +390,16 @@ ${jsInline}
     </div>`;
   }
 
-  private renderTimelineEvolution(spec: VisualSpec, boundFigures: Figure[]): string {
-    const rawSeries = (spec.initialData.series as Array<{ name: string; val: string | number; isProjection?: boolean }>) || [];
+  private renderTimelineEvolution(
+    spec: VisualSpec,
+    boundFigures: Figure[],
+  ): string {
+    const rawSeries =
+      (spec.initialData.series as Array<{
+        name: string;
+        val: string | number;
+        isProjection?: boolean;
+      }>) || [];
     const items =
       rawSeries.length > 0
         ? rawSeries
@@ -347,19 +413,21 @@ ${jsInline}
       .map((item, idx) => {
         const xPos = 60 + idx * 160;
         const isProj = Boolean(item.isProjection);
-        const nodeClass = isProj ? 'timeline-node projection' : 'timeline-node measurement';
-        const badgeLabel = isProj ? '[Proyección]' : '[Medición]';
+        const nodeClass = isProj
+          ? "timeline-node projection"
+          : "timeline-node measurement";
+        const badgeLabel = isProj ? "[Proyección]" : "[Medición]";
 
         return `
         <g class="${nodeClass}" data-index="${idx}">
           <circle cx="${xPos}" cy="80" r="14" class="node-circle" />
-          <text x="${xPos}" y="85" text-anchor="middle" class="node-icon">${isProj ? '⚡' : '●'}</text>
+          <text x="${xPos}" y="85" text-anchor="middle" class="node-icon">${isProj ? "⚡" : "●"}</text>
           <text x="${xPos}" y="125" text-anchor="middle" class="node-label">${escapeHtml(item.name)}</text>
           <text x="${xPos}" y="145" text-anchor="middle" class="node-val">${escapeHtml(String(item.val))}</text>
           <text x="${xPos}" y="165" text-anchor="middle" class="node-badge">${badgeLabel}</text>
         </g>`;
       })
-      .join('\n');
+      .join("\n");
 
     return `<div class="visual-timeline">
       <svg viewBox="0 0 520 200" class="timeline-svg" role="img" aria-label="${escapeHtml(spec.accessibleDescription)}">
@@ -370,14 +438,20 @@ ${jsInline}
   }
 
   private renderTensionBalance(spec: VisualSpec): string {
-    const topic = (spec.initialData.topic as string) || 'Debate de Posiciones';
-    const sideA = (spec.initialData.sideA as { name?: string; claim?: string }) || {
-      name: 'Posición A',
-      claim: 'Argumento A',
+    const topic = (spec.initialData.topic as string) || "Debate de Posiciones";
+    const sideA = (spec.initialData.sideA as {
+      name?: string;
+      claim?: string;
+    }) || {
+      name: "Posición A",
+      claim: "Argumento A",
     };
-    const sideB = (spec.initialData.sideB as { name?: string; claim?: string }) || {
-      name: 'Posición B',
-      claim: 'Argumento B',
+    const sideB = (spec.initialData.sideB as {
+      name?: string;
+      claim?: string;
+    }) || {
+      name: "Posición B",
+      claim: "Argumento B",
     };
 
     return `<div class="visual-tension-balance">
@@ -401,20 +475,22 @@ ${jsInline}
       </div>
       <div class="balance-sides-grid">
         <div class="side-card side-a">
-          <div class="side-name">${escapeHtml(sideA.name || 'Posición A')}</div>
-          <div class="side-claim">"${escapeHtml(sideA.claim || '')}"</div>
+          <div class="side-name">${escapeHtml(sideA.name || "Posición A")}</div>
+          <div class="side-claim">"${escapeHtml(sideA.claim || "")}"</div>
         </div>
         <div class="side-card side-b">
-          <div class="side-name">${escapeHtml(sideB.name || 'Posición B')}</div>
-          <div class="side-claim">"${escapeHtml(sideB.claim || '')}"</div>
+          <div class="side-name">${escapeHtml(sideB.name || "Posición B")}</div>
+          <div class="side-claim">"${escapeHtml(sideB.claim || "")}"</div>
         </div>
       </div>
     </div>`;
   }
 
   private renderQuadrantMatrix(spec: VisualSpec): string {
-    const verdict = (spec.initialData.verdict as string) || 'Posicionamiento Asimétrico';
-    const summary = (spec.initialData.summary as string) || spec.accessibleDescription;
+    const verdict =
+      (spec.initialData.verdict as string) || "Posicionamiento Asimétrico";
+    const summary =
+      (spec.initialData.summary as string) || spec.accessibleDescription;
 
     return `<div class="visual-quadrant-matrix">
       <div class="quadrant-container">
@@ -467,7 +543,10 @@ ${jsInline}
     </div>`;
   }
 
-  private renderCitationsSection(citations: SourceReference[], figures: Figure[]): string {
+  private renderCitationsSection(
+    citations: SourceReference[],
+    figures: Figure[],
+  ): string {
     const citationsList = citations
       .map(
         (c) => `
@@ -477,13 +556,13 @@ ${jsInline}
             <a href="${escapeHtml(c.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(c.url)}</a>
           </div>
           <div class="citation-meta">
-            ${c.authorOrOrg ? `<span>Organismo: ${escapeHtml(c.authorOrOrg)}</span> · ` : ''}
+            ${c.authorOrOrg ? `<span>Organismo: ${escapeHtml(c.authorOrOrg)}</span> · ` : ""}
             <span>Dominio: ${escapeHtml(c.domain)}</span>
-            ${c.isPrimarySource ? ' · <span class="badge-primary">[Fuente Primaria]</span>' : ''}
+            ${c.isPrimarySource ? ' · <span class="badge-primary">[Fuente Primaria]</span>' : ""}
           </div>
-        </li>`
+        </li>`,
       )
-      .join('\n');
+      .join("\n");
 
     return `    <div class="citations-container">
       <h3 class="citations-heading">Transparencia y Procedencia de Fuentes</h3>
@@ -1390,9 +1469,8 @@ ${jsInline}
     storyboard: Storyboard,
     artifact: BuiltStoryArtifact,
     evidence: EvidenceBase,
-    revisions: RevisionRequest[]
+    revisions: RevisionRequest[],
   ): Promise<BuiltStoryArtifact> {
     return this.build(storyboard, evidence);
   }
 }
-
