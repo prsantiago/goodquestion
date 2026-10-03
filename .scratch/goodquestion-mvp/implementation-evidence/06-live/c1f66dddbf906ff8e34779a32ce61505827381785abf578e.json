@@ -1,0 +1,26 @@
+{
+  "jobId": "c1f66dddbf906ff8e34779a32ce61505827381785abf578e",
+  "status": "failed",
+  "research": {
+    "submission": "¿Qué porcentaje de la generación eléctrica nacional de España en 2024 fue renovable, según Red Eléctrica?\nAudiencia: vecinos sin formación técnica. Necesito una respuesta breve: cifra, año, ámbito nacional y enlace a la publicación de Red Eléctrica. Explica cualquier limitación del dato y señala si el respaldo disponible tiene un solo origen.\nDato del cliente, ejemplo sintético: consumo doméstico 18 kWh al día. Consérvalo únicamente como nota de dato aportado: sin verificarlo, anualizarlo ni deducir el origen de la electricidad del hogar."
+  },
+  "error": "Research plan has inconsistent dimensions or missing searches",
+  "metrics": {
+    "models": [
+      {
+        "model": "inclusionai/ling-3.1-flash",
+        "requestedModel": "inclusionai/ling-3.1-flash",
+        "stage": "planning",
+        "status": "completed",
+        "durationMs": 12729,
+        "inputTokens": 601,
+        "outputTokens": 1535,
+        "costUsd": 0
+      }
+    ],
+    "tools": [],
+    "durationMs": 12738,
+    "knownCostUsd": 0,
+    "costComplete": true
+  }
+}

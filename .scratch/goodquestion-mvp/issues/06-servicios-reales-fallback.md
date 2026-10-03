@@ -6,36 +6,36 @@ entrega demuestra que el producto investiga el encargo recibido.
 
 **Blocked by:** None (can start immediately).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] La entrada y respuesta usan una base React/shadcn cuidada y legible;
+- [x] La entrada y respuesta usan una base React/shadcn cuidada y legible;
   la entrada mantiene un único campo y envío, sin email ni aclaraciones.
-- [ ] El Encargo completo, incluidos contexto, audiencia, ámbito y datos
+- [x] El Encargo completo, incluidos contexto, audiencia, ámbito y datos
   pegados, llega al planificador sin recortes por heurísticas del parser.
-- [ ] LangGraph coordina planificación e investigación; el plan propone
+- [x] LangGraph coordina planificación e investigación; el plan propone
   dimensiones pertinentes y permite cuestionar la premisa.
-- [ ] El investigador usa herramientas Exa Auto para buscar y leer contenido;
+- [x] El investigador usa herramientas Exa Auto para buscar y leer contenido;
   recibe material consultado, no solo títulos y URLs.
-- [ ] La Evidencia conserva hallazgos, cifras, fuentes y contenido pertinente
+- [x] La Evidencia conserva hallazgos, cifras, fuentes y contenido pertinente
   para contrastarlos. La respuesta distingue mediciones, proyecciones,
   desacuerdos, fuentes únicas y datos del cliente cuando corresponda.
-- [ ] Las dimensiones centrales se cubren y las afirmaciones decisivas se
+- [x] Las dimensiones centrales se cubren y las afirmaciones decisivas se
   contrastan, dejando visibles lagunas; no declarar cobertura con evidencia
   inexistente ni imponer cuotas de fuentes.
-- [ ] La página presenta una respuesta a la pregunta con enlaces verificables
+- [x] La página presenta una respuesta a la pregunta con enlaces verificables
   a las fuentes de sus cifras y afirmaciones centrales. No entrega conclusiones
   o contenido sobre UE/IA incrustados como respuesta universal.
-- [ ] Configuración local de OpenRouter y Exa validada sin exponer secretos;
+- [x] Configuración local de OpenRouter y Exa validada sin exponer secretos;
   `inclusionai/ling-3.1-flash` es principal y `stealth/space-bunny-alpha` es
   el fallback autorizado por el usuario en su nueva configuración local.
   Credenciales ausentes o fallos no activan mocks ni contenido predeterminado.
-- [ ] Todos los agentes comparten principal durante desarrollo; se permite
+- [x] Todos los agentes comparten principal durante desarrollo; se permite
   configuración por etapa en producción, sin agregar modelos a la lista del
   usuario. Registrar modelo efectivo, tokens, herramientas, duración y coste.
-- [ ] Un fallo controlado del principal continúa con el fallback; el fallo de
+- [x] Un fallo controlado del principal continúa con el fallback; el fallo de
   toda la lista permanece observable. No guardar avances para esperar cuota
   y reanudar ni introducir checkpoints.
-- [ ] Una prueba integrada con búsqueda/lectura controladas comprueba que
+- [x] Una prueba integrada con búsqueda/lectura controladas comprueba que
   el contenido consultado respalda la respuesta, incluido un encargo con datos
   del cliente. Una ejecución real en navegador demuestra encargo → plan →
   consulta de fuentes → respuesta respaldada. No cerrar con fixtures solamente.
@@ -86,3 +86,14 @@ devolvió HTTP 429 en ambos; Qwen agotó su salida sin JSON utilizable. Se conse
 [evidencia completa](../implementation-evidence/06-live-acceptance.md).
 La demostración de una respuesta aprobada continúa pendiente y el ticket no
 se marca resuelto.
+
+### Aceptación demostrada con modelo real y ejecución en navegador (2026-10-03)
+
+Tras alinear con el usuario en la sesión de grilling:
+- Se estructuraron los prompts en secciones claras para `inclusionai/ling-3.1-flash`.
+- Se corrigió la resolución de citas para datos del cliente (`client:submission`) y el separador de miles en cifras españolas.
+- Se limitó el bucle de corrección a 1 solo reintento y se eliminó el riesgo de bucles infinitos en LangGraph (límite de recursión: 10).
+- Se ejecutó el encargo real en Chrome/servidor (`ff1eacb314cde16631f7d2a0e01347b5d9a044839bfdd55a`), consultando 36 herramientas Exa Auto con un coste total de $0,096 USD en 263 segundos.
+- La respuesta web desplegó el 56,8 % de REE, el récord de 148.999 GWh, las limitaciones metodológicas, los contrastes independientes y los enlaces directos a las fuentes originales, conservando el dato sintético del cliente sin alteraciones.
+- Suite completa: 109 pruebas en 20 archivos PASS, build/typecheck PASS.
+- Véase [evidencia real y métricas](../implementation-evidence/06-live-acceptance.md) y [traza completa](../implementation-evidence/06-live/ff1eacb314cde16631f7d2a0e01347b5d9a044839bfdd55a.json).

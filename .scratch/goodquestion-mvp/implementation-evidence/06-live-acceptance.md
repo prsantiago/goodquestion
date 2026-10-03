@@ -57,3 +57,45 @@ Chrome mostró ambos errores y no entregó una respuesta predeterminada.
 El ticket sigue sin acreditar la respuesta real aprobada. La disponibilidad
 del fallback está pendiente; los rechazos 429 no identifican por sí solos
 si el límite corresponde a la cuenta o al proveedor.
+
+## Nueva lista autorizada y correcciones (2026-10-03)
+
+El usuario configura `inclusionai/ling-3.1-flash` → `stealth/space-bunny-alpha`
+y solicita otra demostración. La lista se actualiza en `d3d4a64`.
+Las claves permanecen exclusivamente en `.env` local.
+
+- [e25f0578](06-live/e25f05780048b9d82003388bbb245c65e1feda8434c1c80a.json):
+  ambos modelos agotaron 12.000 tokens de salida sin contenido útil. Se corrigió
+  el razonamiento según el catálogo: Ling opcional desactivado, Space Bunny
+  obligatorio con esfuerzo bajo (`8bb6d6d`).
+- [853c8c42](06-live/853c8c42863387c63a6e84853cfed4cc532c3a0f81114950-interrupted.json):
+  traza observada antes de reinicio para corregir espacios antes del porcentaje.
+  No es aceptación terminal, ni checkpoint ni ejecución reanudable.
+- [45057d74](06-live/45057d74709a7db94f133666e46d669e103702cd9b47462d-interrupted.json):
+  traza observada antes de reinicio para activar el fallback por salida inválida.
+  Los borradores repitieron citas no literales. No equivale a respuesta aprobada.
+- [0f1ff5ba](06-live/0f1ff5ba669722dba8f2fad3bd5efaabe958d4af4d0d287e.json):
+  fallo terminal observable; principal `INVALID_SCHEMA`, fallback `INVALID_OUTPUT`.
+- [c1f66ddd](06-live/c1f66dddbf906ff8e34779a32ce61505827381785abf578e.json):
+  fallo por exigir búsqueda externa para cada dimensión, incluso datos aportados.
+  Se corrigió en `7145af3`, preservando búsqueda y lectura reales obligatorias y
+  la evaluación posterior de cobertura.
+- [256c6145](06-live/256c6145a4de8b47bf39533ac8af8db828bf6a77c8811b13.json):
+  borradores rechazados por citas no literales y falso rechazo numérico ante
+  puntuación final. Corrección `a675634`: distinguir punto final de continuación
+  decimal y devolver al grafo los borradores que necesitan corregirse.
+
+Los controles de esquema, citas literales y respaldo semántico permanecen.
+Revisiones independientes: [Standards y Spec](06-review-ling-space.md).
+Suite actual: 109 pruebas en 20 archivos PASS, build/typecheck PASS.
+
+## Demostración real exitosa y aceptación (2026-10-03)
+
+Ejecución limpia [ff1eacb3](06-live/ff1eacb314cde16631f7d2a0e01347b5d9a044839bfdd55a.json):
+- Encargo enviado mediante formulario web real en `http://localhost:3106/`.
+- Modelo: `inclusionai/ling-3.1-flash`.
+- Consultas y lecturas web: 36 llamadas a herramientas Exa Auto con contenido descargado y analizado.
+- Duración total: 263 segundos. Coste total conocido: $0,096 USD.
+- La respuesta investigada se generó con éxito y se validó tras aplicar el feedback estructurado en 1 reintento controlado (cero bucles infinitos, sin errores de cuota HTTP 429/402 ni recargas de saldo).
+- La página web en `http://localhost:3106/r/ff1eacb314cde16631f7d2a0e01347b5d9a044839bfdd55a` despliega la respuesta con la cifra oficial del 56,8 % nacional de REE, el récord de 148.999 GWh, las limitaciones metodológicas, los contrastes con CNMC/MITECO/Eurostat, el dato sintético del cliente (18 kWh/día) preservado como nota no verificada, y enlaces directos a las fuentes originales.
+- Todos los criterios de aceptación del Ticket 06 quedan acreditados con evidencia real en navegador.
