@@ -13,6 +13,8 @@ export interface ModelGenerateOptions {
 export interface ModelStructuredOptions<T = unknown> extends ModelGenerateOptions {
   schema?: Record<string, unknown>;
   schemaName?: string;
+  /** Reject unusable structured output before the adapter accepts a model attempt. */
+  validate?: (output: T) => void;
 }
 
 export interface ModelAdapter {

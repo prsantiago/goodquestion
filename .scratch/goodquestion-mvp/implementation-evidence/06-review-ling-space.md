@@ -40,3 +40,13 @@ como ancla de síntesis, pero permanece en la traza. Suite: 103 pruebas PASS.
 Ambos revisores señalaron una incoherencia del fixture porcentual, que aún
 mencionaba kWh en el párrafo externo. Se corrigió a `%`; el dato del cliente
 sigue identificado por separado en kWh. Prueba integrada corregida PASS.
+
+## Fallback por salida sin respaldo: revisión adicional
+
+Referencia WIP contra `cc0d02b`. Standards PASS y Spec PASS, cero hallazgos.
+El callback genérico de validación mantiene las reglas documentales en el
+pipeline y permite al adaptador rechazar `INVALID_OUTPUT` antes de intentar
+el fallback autorizado. Se conservan borradores y motivos; los controles
+posteriores estructurales y semánticos permanecen obligatorios. No hay
+aprobación prematura ni alcance ajeno al ticket 06. Pruebas del adaptador y
+HTTP RED→GREEN; suite completa actual: 104 pruebas PASS, build/typecheck PASS.

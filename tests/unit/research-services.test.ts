@@ -3,6 +3,19 @@ import { OpenRouterModel } from '../../src/adapters/llm/openrouter.js';
 import { ExaResearchTool } from '../../src/adapters/search/exa.js';
 
 describe('Servicios reales de investigación', () => {
+  it('activa el fallback cuando el JSON del principal no supera la validación de respaldo', async () => {
+    const called: string[] = [];
+    const model = new OpenRouterModel({ apiKey: 'test', invoke: async id => {
+      called.push(id);
+      return { text: JSON.stringify({ answer: called.length === 1 ? 99 : 42 }), inputTokens: 12, outputTokens: 8, costUsd: 0 };
+    } });
+    const answer = await model.generateStructured<{ answer: number }>('Pregunta', { validate: output => {
+      if (output.answer !== 42) throw new Error('Unsupported evidence');
+    } });
+    expect(answer).toEqual({ answer: 42 });
+    expect(called).toEqual(['inclusionai/ling-3.1-flash', 'stealth/space-bunny-alpha']);
+    expect(model.metrics[0]).toMatchObject({ status: 'failed', errorCode: 'INVALID_OUTPUT' });
+  });
   it('reserva salida para JSON controlando el razonamiento del principal y fallback', async () => {
     const bodies: Record<string, unknown>[] = [];
     const request = vi.spyOn(globalThis, 'fetch').mockImplementation(async (_url, init) => {

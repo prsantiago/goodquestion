@@ -59,7 +59,11 @@ describe('Encargo → respuesta investigada', () => {
       expect(result.status, result.error).toBe('completed');
       expect(seen[0]).toContain(brief);
       expect(seen[1]).toContain(sourceText);
-      if (corruptCitation) expect(result.research.groundingAttempts.some((a: any) => a.issues.length)).toBe(true);
+      if (corruptCitation) {
+        expect(result.research.groundingAttempts.some((a: any) => a.issues.length)).toBe(true);
+        expect(result.metrics.models).toContainEqual(expect.objectContaining({ model: 'inclusionai/ling-3.1-flash', status: 'failed', errorCode: 'INVALID_OUTPUT' }));
+        expect(result.metrics.models).toContainEqual(expect.objectContaining({ model: 'stealth/space-bunny-alpha', status: 'completed' }));
+      }
       expect(result.result.evidence.claims[0].isSingleSource).toBe(true);
       expect(result.result.evidence.claims[1].isSingleSource).toBe(true);
       expect(result.result.evidence.dimensionsCovered).toEqual([]);

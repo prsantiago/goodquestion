@@ -16,6 +16,11 @@ menor esfuerzo admitido, `low`. Se reserva así el límite de 12.000 tokens para
 producir JSON útil; el razonamiento también consume ese presupuesto según
 [OpenRouter](https://openrouter.ai/docs/guides/best-practices/reasoning-tokens).
 Se mantienen validación de esquema, citas literales y contraste semántico.
+
+Una salida JSON cuya evidencia no supera la validación estructural de citas
+cuenta como intento `INVALID_OUTPUT` y activa el fallback. Los borradores
+rechazados se conservan con sus motivos. El resultado válido todavía necesita
+el contraste semántico del grafo; el fallback no implica aprobación.
 `GOODQUESTION_MODEL` y `GOODQUESTION_FALLBACK_MODELS` cambian su orden/lista.
 En desarrollo planificación, investigación y verificación usan la misma lista.
 En `NODE_ENV=production`, `GOODQUESTION_PLANNING_MODEL` y
