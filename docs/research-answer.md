@@ -9,7 +9,7 @@ tipos. `npm test` ejecuta pruebas sin servicios externos.
 Se requieren `OPENROUTER_API_KEY` y `EXA_API_KEY`. No se imprimen ni se guardan
 en los artefactos. Claves ausentes detienen el arranque; un error externo es
 observable y nunca activa fixtures. La configuración inicial es
-`qwen/qwen3.8-27b:free` → `google/gemma-4-26b-a4b-it:free`; solo se admiten esos modelos.
+`inclusionai/ling-3.1-flash` → `stealth/space-bunny-alpha`; solo se admiten esos modelos.
 `GOODQUESTION_MODEL` y `GOODQUESTION_FALLBACK_MODELS` cambian su orden/lista.
 En desarrollo planificación, investigación y verificación usan la misma lista.
 En `NODE_ENV=production`, `GOODQUESTION_PLANNING_MODEL` y

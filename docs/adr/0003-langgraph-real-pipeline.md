@@ -24,3 +24,8 @@ Actualización 2026-10-03: el usuario sustituyó el fallback de pago por
 `google/gemma-4-26b-a4b-it:free` para completar el ticket 06. La lista actual
 es Qwen gratuito → Gemma gratuito, compartida por las etapas de desarrollo.
 La decisión de no añadir checkpoints permanece vigente.
+
+Nueva actualización 2026-10-03: el usuario configura
+`inclusionai/ling-3.1-flash` → `stealth/space-bunny-alpha` en `.env` y solicita
+otra demostración. Ambos sustituyen la lista anterior; la configuración de
+desarrollo sigue compartida entre etapas y no cambia la regla de checkpoints.

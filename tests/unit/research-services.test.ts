@@ -5,27 +5,27 @@ import { ExaResearchTool } from '../../src/adapters/search/exa.js';
 describe('Servicios reales de investigación', () => {
   it('conserva uso, coste y modelo efectivo de una respuesta OpenRouter procesada por LangChain', async () => {
     const request = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify({
-      id: 'completion-test', object: 'chat.completion', created: 1, model: 'qwen/qwen3.8-27b:free',
+      id: 'completion-test', object: 'chat.completion', created: 1, model: 'inclusionai/ling-3.1-flash',
       choices: [{ index: 0, message: { role: 'assistant', content: '{"ok":true}' }, finish_reason: 'stop' }],
       usage: { prompt_tokens: 123, completion_tokens: 45, total_tokens: 168, cost: 0.0004 }
     })));
     try {
       const model = new OpenRouterModel({ apiKey: 'test' });
       expect(await model.generateStructured('Pregunta')).toEqual({ ok: true });
-      expect(model.metrics[0]).toMatchObject({ model: 'qwen/qwen3.8-27b:free', inputTokens: 123, outputTokens: 45, costUsd: 0.0004 });
+      expect(model.metrics[0]).toMatchObject({ model: 'inclusionai/ling-3.1-flash', inputTokens: 123, outputTokens: 45, costUsd: 0.0004 });
     } finally { request.mockRestore(); }
   });
   it('continúa con el fallback tras un fallo del principal y registra el modelo efectivo', async () => {
     const called: string[] = [];
-    const model = new OpenRouterModel({ apiKey: 'test', models: ['qwen/qwen3.8-27b:free', 'google/gemma-4-26b-a4b-it:free'],
+    const model = new OpenRouterModel({ apiKey: 'test', models: ['inclusionai/ling-3.1-flash', 'stealth/space-bunny-alpha'],
       invoke: async (id) => {
         called.push(id);
         if (called.length === 1) throw new Error('quota');
         return { text: '{"answer":42}', inputTokens: 12, outputTokens: 8, costUsd: 0.002 };
       } });
     expect(await model.generateStructured('Pregunta')).toEqual({ answer: 42 });
-    expect(called).toEqual(['qwen/qwen3.8-27b:free', 'google/gemma-4-26b-a4b-it:free']);
-    expect(model.metrics).toMatchObject([{ status: 'failed' }, { model: 'google/gemma-4-26b-a4b-it:free', status: 'completed', inputTokens: 12, costUsd: 0.002 }]);
+    expect(called).toEqual(['inclusionai/ling-3.1-flash', 'stealth/space-bunny-alpha']);
+    expect(model.metrics).toMatchObject([{ status: 'failed' }, { model: 'stealth/space-bunny-alpha', status: 'completed', inputTokens: 12, costUsd: 0.002 }]);
   });
 
   it('hace observable el fallo de toda la lista sin respuesta predeterminada', async () => {

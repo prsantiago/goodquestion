@@ -26,8 +26,8 @@ entrega demuestra que el producto investiga el encargo recibido.
   a las fuentes de sus cifras y afirmaciones centrales. No entrega conclusiones
   o contenido sobre UE/IA incrustados como respuesta universal.
 - [ ] Configuración local de OpenRouter y Exa validada sin exponer secretos;
-  Qwen gratuito es principal y Gemma `google/gemma-4-26b-a4b-it:free` es el
-  fallback gratuito autorizado por el usuario el 2026-10-03.
+  `inclusionai/ling-3.1-flash` es principal y `stealth/space-bunny-alpha` es
+  el fallback autorizado por el usuario en su nueva configuración local.
   Credenciales ausentes o fallos no activan mocks ni contenido predeterminado.
 - [ ] Todos los agentes comparten principal durante desarrollo; se permite
   configuración por etapa en producción, sin agregar modelos a la lista del
