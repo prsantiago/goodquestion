@@ -8,8 +8,11 @@
     "format": "prettier --write \"src/**/*.{ts,tsx,js,jsx,mjs,json,css}\" \"tests/**/*.{ts,tsx,js,jsx,mjs,json,css}\" \"*.{ts,js,mjs,json}\"",
     "format:check": "prettier --check \"src/**/*.{ts,tsx,js,jsx,mjs,json,css}\" \"tests/**/*.{ts,tsx,js,jsx,mjs,json,css}\" \"*.{ts,js,mjs,json}\"",
     "typecheck": "tsc --noEmit",
+    "check:size": "node scripts/check-file-sizes.mjs",
     "test": "vitest run",
     "test:watch": "vitest",
+    "check": "npm run typecheck && npm run format:check && npm run check:size && npm test",
+    "prepare": "node scripts/setup-git-hooks.mjs",
     "start": "node --env-file-if-exists=.env dist/server/main.js",
     "dev": "npm run build && node --env-file-if-exists=.env dist/server/main.js"
   },

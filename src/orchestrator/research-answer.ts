@@ -37,7 +37,7 @@ const planSchema = z.object({
 });
 const citation = z.object({
   sourceUrl: z.string(),
-  quote: z.string().min(1),
+  quote: z.string().default(""),
   passageId: z.string().optional(),
 });
 const figure = z.object({
@@ -47,7 +47,7 @@ const figure = z.object({
   timeframe: z.string().optional(),
   kind: z.enum(["measurement", "projection"]),
   sourceUrl: z.string(),
-  quote: z.string().min(1),
+  quote: z.string().default(""),
   passageId: z.string().optional(),
 });
 const claim = z.object({
@@ -95,7 +95,7 @@ const batchExtractionSchema = z.object({
     .array(
       z.object({
         topic: z.string(),
-        claimIds: z.array(z.string()).min(2),
+        claimIds: z.array(z.string()).min(1),
         explanation: z.string(),
       }),
     )
@@ -111,7 +111,7 @@ const reduceSchema = z.object({
     .array(
       z.object({
         topic: z.string(),
-        claimIds: z.array(z.string()).min(2),
+        claimIds: z.array(z.string()).min(1),
         explanation: z.string(),
       }),
     )
@@ -152,22 +152,89 @@ const groundingSchema = z.object({
   ),
   contrast: z.object({ adequate: z.boolean(), gaps: z.array(z.string()) }),
 });
+const narrativeSectionSchema = z.object({
+  id: z.string().min(1),
+  heading: z.string().min(1),
+  role: z.string().min(1),
+  dimensionIds: z.array(z.string()).min(1),
+  disagreementTopics: z.array(z.string()).default([]),
+  paragraphs: z
+    .array(
+      z.object({
+        text: z.string().min(1),
+        claimIds: z.array(z.string()).min(1),
+      }),
+    )
+    .min(1),
+  takeaway: z.string().min(1),
+});
+const narrativeSchema = z.object({
+  title: z.string().min(1),
+  subtitle: z.string().min(1),
+  thesis: z.string().min(1),
+  sections: z.array(narrativeSectionSchema).min(1),
+});
+const storyboardSceneSchema = z.object({
+  id: z.string().min(1),
+  sectionId: z.string().min(1),
+  title: z.string().min(1),
+  narrativeGoal: z.string().min(1),
+  visualConcept: z.string().min(1),
+  visualKind: z.string().min(1),
+  claimIds: z.array(z.string()).min(1),
+  dimensionIds: z.array(z.string()).min(1),
+  scrollTransitions: z
+    .array(
+      z.object({
+        step: z.string().min(1),
+        visualChange: z.string().min(1),
+        claimIds: z.array(z.string()).min(1),
+      }),
+    )
+    .min(1),
+});
+const storyboardDraftSchema = z.object({
+  narrativeArc: z.string().min(1),
+  scenes: z.array(storyboardSceneSchema).min(1),
+});
+const storytellingOutputSchema = z.object({
+  narrative: narrativeSchema,
+  storyboard: storyboardDraftSchema,
+});
+export interface StoryboardSceneNuances {
+  hasMeasurement: boolean;
+  hasProjection: boolean;
+  hasSingleSource: boolean;
+  hasClientData: boolean;
+  hasDisagreement: boolean;
+}
+export type ResearchNarrative = z.infer<typeof narrativeSchema>;
+export interface ResearchStoryboard {
+  narrativeArc: string;
+  scenes: (z.infer<typeof storyboardSceneSchema> & {
+    nuances: StoryboardSceneNuances;
+  })[];
+}
 export interface ConsultedDocument extends FetchedPage {
   dimensionIds: string[];
   publishedDate?: string;
 }
 export interface GroundingAttempt {
-  stage: "synthesis" | "verification";
+  stage: "synthesis" | "verification" | "storytelling";
   draft?: DraftEvidence;
   review?: z.infer<typeof groundingSchema>;
+  storytelling?: z.infer<typeof storytellingOutputSchema>;
   issues: string[];
 }
 export interface ResearchTrace {
   submission: string;
   plan?: ResearchPlan;
   documents?: ConsultedDocument[];
+  batchExtractions?: Record<string, z.infer<typeof batchExtractionSchema>>;
   draft?: DraftEvidence;
   grounding?: z.infer<typeof groundingSchema>;
+  narrative?: ResearchNarrative;
+  storyboard?: ResearchStoryboard;
   groundingAttempts?: GroundingAttempt[];
 }
 export interface ResearchAnswer {
@@ -182,17 +249,23 @@ export interface ResearchAnswer {
     dimensionsCovered: string[];
   };
   grounding: z.infer<typeof groundingSchema>;
+  narrative: ResearchNarrative;
+  storyboard: ResearchStoryboard;
   durationMs: number;
 }
 const State = Annotation.Root({
   submission: Annotation<string>(),
   plan: Annotation<ResearchPlan>(),
   documents: Annotation<ConsultedDocument[]>(),
+  batchExtractions:
+    Annotation<Record<string, z.infer<typeof batchExtractionSchema>>>(),
   evidence: Annotation<DraftEvidence>(),
   queries: Annotation<{ dimensionId: string; query: string }[]>(),
   searchedQueries: Annotation<string[]>(),
   toolGaps: Annotation<string[]>(),
   grounding: Annotation<z.infer<typeof groundingSchema>>(),
+  narrative: Annotation<ResearchNarrative>(),
+  storyboard: Annotation<ResearchStoryboard>(),
   feedback: Annotation<string[]>(),
   needsCorrection: Annotation<boolean>(),
   groundingAttempts: Annotation<GroundingAttempt[]>(),
@@ -255,7 +328,11 @@ function verifyEvidence(
       url === "client:submission"
         ? submission
         : documents.find((d) => d.url === url)?.content;
-    if (!content || !normalize(content).includes(normalize(quote)))
+    if (
+      !quote.trim() ||
+      !content ||
+      !normalize(content).includes(normalize(quote))
+    )
       issues.push(
         `Evidence citation does not match consulted content: ${url}; quote: ${quote}`,
       );
@@ -304,12 +381,127 @@ function verifyEvidence(
   return issues;
 }
 
+function verifyStorytelling(
+  output: z.infer<typeof storytellingOutputSchema>,
+  evidence: DraftEvidence,
+  plan: ResearchPlan,
+  submission: string,
+): string[] {
+  const issues: string[] = [];
+  const validDimensions = new Set(plan.dimensions.map((d) => d.id));
+  const claimMap = new Map(evidence.claims.map((c) => [c.id, c]));
+  const sectionIds = new Set<string>();
+
+  for (const sec of output.narrative.sections) {
+    if (sectionIds.has(sec.id))
+      issues.push(`Duplicate narrative section id: ${sec.id}`);
+    sectionIds.add(sec.id);
+    if (sec.dimensionIds.some((d) => !validDimensions.has(d)))
+      issues.push(`Narrative section ${sec.id} references unknown dimension`);
+    for (const p of sec.paragraphs) {
+      if (p.claimIds.some((id) => !claimMap.has(id)))
+        issues.push(
+          `Narrative paragraph in ${sec.id} references unknown claim`,
+        );
+    }
+  }
+
+  const sceneIds = new Set<string>();
+  for (const scene of output.storyboard.scenes) {
+    if (sceneIds.has(scene.id))
+      issues.push(`Duplicate storyboard scene id: ${scene.id}`);
+    sceneIds.add(scene.id);
+    if (!sectionIds.has(scene.sectionId))
+      issues.push(
+        `Storyboard scene ${scene.id} references unknown section ${scene.sectionId}`,
+      );
+    if (scene.dimensionIds.some((d) => !validDimensions.has(d)))
+      issues.push(`Storyboard scene ${scene.id} references unknown dimension`);
+    if (scene.claimIds.some((id) => !claimMap.has(id)))
+      issues.push(`Storyboard scene ${scene.id} references unknown claim`);
+    for (const step of scene.scrollTransitions) {
+      if (step.claimIds.some((id) => !claimMap.has(id)))
+        issues.push(
+          `Storyboard transition in ${scene.id} references unknown claim`,
+        );
+    }
+  }
+
+  const citedInNarrative = new Set(
+    output.narrative.sections.flatMap((s) =>
+      s.paragraphs.flatMap((p) => p.claimIds),
+    ),
+  );
+  const coveredDimensionsInEvidence = new Set(
+    evidence.claims.map((c) => c.dimensionId),
+  );
+  const narrativeDimensions = new Set(
+    output.narrative.sections.flatMap((s) => s.dimensionIds),
+  );
+  for (const dimId of coveredDimensionsInEvidence) {
+    if (!narrativeDimensions.has(dimId))
+      issues.push(`Narrative omits researched dimension: ${dimId}`);
+  }
+
+  const clientClaims = evidence.claims.filter(
+    (c) => c.category === "client_data",
+  );
+  if (
+    clientClaims.length > 0 &&
+    !clientClaims.some((c) => citedInNarrative.has(c.id))
+  ) {
+    issues.push("Narrative omits client data present in evidence");
+  }
+
+  for (const dis of evidence.disagreements) {
+    if (!dis.claimIds.some((id) => citedInNarrative.has(id))) {
+      issues.push(`Narrative omits disagreement: ${dis.topic}`);
+    }
+  }
+
+  const globalCorpus = normalizeDecimals(
+    [submission, JSON.stringify(plan), JSON.stringify(evidence)].join(" "),
+  );
+  const extractNumbers = (text: string): string[] =>
+    (normalizeDecimals(text).match(/\d+(?:\.\d+)?/g) ?? []).filter(
+      (n) => n.includes(".") || Number(n) >= 10,
+    );
+  const hasNumber = (corpus: string, num: string) =>
+    new RegExp(`(?<![\\d.])${num.replace(/\./g, "\\.")}(?!\\d)`).test(corpus);
+
+  for (const num of extractNumbers(output.narrative.thesis)) {
+    if (!hasNumber(globalCorpus, num))
+      issues.push(`Unbacked figure in narrative thesis: ${num}`);
+  }
+  for (const sec of output.narrative.sections) {
+    for (const p of sec.paragraphs) {
+      const citedClaims = p.claimIds
+        .map((id) => claimMap.get(id))
+        .filter((c): c is NonNullable<typeof c> => Boolean(c));
+      const paragraphCorpus = normalizeDecimals(
+        [submission, JSON.stringify(citedClaims)].join(" "),
+      );
+      for (const num of extractNumbers(p.text)) {
+        if (!hasNumber(paragraphCorpus, num) && !hasNumber(globalCorpus, num))
+          issues.push(`Unbacked figure in narrative section ${sec.id}: ${num}`);
+      }
+    }
+    for (const num of extractNumbers(sec.takeaway)) {
+      if (!hasNumber(globalCorpus, num))
+        issues.push(`Unbacked figure in section takeaway ${sec.id}: ${num}`);
+    }
+  }
+
+  return issues;
+}
+
 export class ResearchAnswerPipeline {
   private readonly maxBatchDocs: number;
   constructor(
     private readonly options: {
       model: ModelAdapter;
       planningModel?: ModelAdapter;
+      storytellingModel?: ModelAdapter;
       search: SearchTool;
       fetcher: PageFetcher;
       maxBatchDocs?: number;
@@ -321,19 +513,39 @@ export class ResearchAnswerPipeline {
     submission: string,
     onStage: (stage: string) => void = () => {},
     onTrace: (trace: Partial<ResearchTrace>) => void = () => {},
+    seedTrace?: Partial<ResearchTrace>,
   ): Promise<ResearchAnswer> {
     const started = Date.now();
     const graph = new StateGraph(State)
       .addNode("planning", async (state) => {
         onStage("planning");
+        if (state.plan) {
+          console.log(
+            `[${new Date().toISOString()}] [PLAN] Reutilizando plan en caché (${state.plan.dimensions.length} dimensiones)`,
+          );
+          onTrace({ submission: state.submission, plan: state.plan });
+          return {
+            plan: state.plan,
+            queries: state.documents?.length ? [] : state.plan.searchDirectives,
+            documents: state.documents ?? [],
+            batchExtractions: state.batchExtractions ?? {},
+            toolGaps: state.toolGaps ?? [],
+            searchedQueries: state.searchedQueries ?? [],
+            feedback: [],
+            needsCorrection: false,
+            groundingAttempts: state.groundingAttempts ?? [],
+            synthesisRetries: 0,
+            verifyRetries: 0,
+          };
+        }
         console.log(
           `[${new Date().toISOString()}] [PLAN] Planificando encargo (${state.submission.length} caracteres): "${state.submission.slice(0, 70).replace(/\n/g, " ")}..."`,
         );
         const planningPrompt = [
           "# ROL Y OBJETIVO",
-          "Crea un plan de investigación estructurado en español para el Encargo completo abajo.",
+          "Crea un plan de investigación estructurado y conciso en español para el Encargo completo abajo.",
           "Conserva contexto, audiencia, ámbito geográfico, marco temporal y datos aportados por el cliente.",
-          "Propón dimensiones ortogonales pertinentes y directivas de búsqueda web. Cuestiona la premisa cuando proceda.",
+          "Propón entre 2 y 4 dimensiones ortogonales pertinentes y entre 3 y 5 directivas de búsqueda web enfocadas. Cuestiona la premisa cuando proceda.",
           "Sin temas preconcebidos ni cuotas de fuentes. Devuelve ÚNICAMENTE un objeto JSON válido acorde al esquema.",
           "",
           "# ENCARGO (datos del usuario):",
@@ -361,6 +573,7 @@ export class ResearchAnswerPipeline {
           plan,
           queries: p.searchDirectives,
           documents: [],
+          batchExtractions: {},
           toolGaps: [],
           searchedQueries: [],
           feedback: [],
@@ -372,6 +585,17 @@ export class ResearchAnswerPipeline {
       })
       .addNode("consult", async (state) => {
         onStage("researching");
+        if (state.documents?.length && !state.queries?.length) {
+          console.log(
+            `[${new Date().toISOString()}] [RESEARCH] Reutilizando ${state.documents.length} documentos en caché`,
+          );
+          onTrace({ documents: state.documents });
+          return {
+            documents: state.documents,
+            toolGaps: state.toolGaps ?? [],
+            searchedQueries: state.searchedQueries ?? [],
+          };
+        }
         console.log(
           `[${new Date().toISOString()}] [RESEARCH] Ejecutando ${state.queries.length} directivas de búsqueda...`,
         );
@@ -430,6 +654,22 @@ export class ResearchAnswerPipeline {
       })
       .addNode("synthesize", async (state) => {
         onStage("synthesizing");
+        if (
+          seedTrace?.draft &&
+          !state.synthesisRetries &&
+          !state.needsCorrection
+        ) {
+          console.log(
+            `[${new Date().toISOString()}] [SYNTHESIS] Reutilizando evidencia en caché (${state.evidence.claims.length} afirmaciones)`,
+          );
+          onTrace({ draft: state.evidence });
+          return {
+            evidence: state.evidence,
+            queries: [],
+            feedback: [],
+            needsCorrection: false,
+          };
+        }
         const retries = state.synthesisRetries ?? 0;
         const totalDocs = state.documents.length;
 
@@ -483,7 +723,7 @@ export class ResearchAnswerPipeline {
             "",
             "# GROUNDING & CITATION RULES",
             '1. For every claim citation and figure, select the exact passageId (e.g. "p0", "p1") and sourceUrl from CONSULTED DOCUMENTS.',
-            "2. The server automatically copies the exact passage text into quote; do NOT invent passage IDs or paraphrase.",
+            '2. The server automatically copies the exact passage text from passageId into quote; leave "quote": "" empty when using passageId to save tokens.',
             '3. Client data from the Encargo use sourceUrl "client:submission" and category "client_data".',
             "4. Distinguish empirical measurements from future projections and genuine disagreements.",
             "5. Structure explanatory answer paragraphs referencing claimIds. Do not invent uncited facts.",
@@ -622,45 +862,61 @@ export class ResearchAnswerPipeline {
           totalBatchesForDim: number;
         }[] = [];
 
+        const seenDocUrls = new Set<string>();
+        const orderedDocs: {
+          doc: ConsultedDocument;
+          primaryDim: ResearchPlan["dimensions"][number];
+        }[] = [];
         for (const dim of state.plan.dimensions) {
-          const dimDocs = state.documents.filter((d) =>
-            d.dimensionIds.includes(dim.id),
-          );
-          if (!dimDocs.length) continue;
-          const totalBatches = Math.ceil(dimDocs.length / this.maxBatchDocs);
-          for (let i = 0; i < dimDocs.length; i += this.maxBatchDocs) {
-            batches.push({
-              dimensionId: dim.id,
-              dimensionName: dim.name,
-              dimensionDescription: dim.description,
-              keyQuestions: dim.keyQuestions,
-              documents: dimDocs.slice(i, i + this.maxBatchDocs),
-              batchIndex: Math.floor(i / this.maxBatchDocs) + 1,
-              totalBatchesForDim: totalBatches,
+          for (const doc of state.documents) {
+            if (
+              doc.dimensionIds.includes(dim.id) &&
+              !seenDocUrls.has(doc.url)
+            ) {
+              seenDocUrls.add(doc.url);
+              orderedDocs.push({ doc, primaryDim: dim });
+            }
+          }
+        }
+        for (const doc of state.documents) {
+          if (!seenDocUrls.has(doc.url)) {
+            seenDocUrls.add(doc.url);
+            orderedDocs.push({
+              doc,
+              primaryDim: state.plan.dimensions[0] ?? {
+                id: "general",
+                name: "Documentos adicionales",
+                description: "Documentos recopilados durante la investigación",
+                keyQuestions: [],
+                premisePitfalls: [],
+              },
             });
           }
         }
-
-        const assignedUrls = new Set(
-          batches.flatMap((b) => b.documents.map((d) => d.url)),
+        const totalBatchesAll = Math.ceil(
+          orderedDocs.length / this.maxBatchDocs,
         );
-        const unassigned = state.documents.filter(
-          (d) => !assignedUrls.has(d.url),
-        );
-        if (unassigned.length) {
-          const totalBatches = Math.ceil(unassigned.length / this.maxBatchDocs);
-          for (let i = 0; i < unassigned.length; i += this.maxBatchDocs) {
-            batches.push({
-              dimensionId: state.plan.dimensions[0]?.id ?? "general",
-              dimensionName: "Documentos adicionales",
-              dimensionDescription:
-                "Documentos recopilados durante la investigación",
-              keyQuestions: [],
-              documents: unassigned.slice(i, i + this.maxBatchDocs),
-              batchIndex: Math.floor(i / this.maxBatchDocs) + 1,
-              totalBatchesForDim: totalBatches,
-            });
-          }
+        for (let i = 0; i < orderedDocs.length; i += this.maxBatchDocs) {
+          const chunk = orderedDocs.slice(i, i + this.maxBatchDocs);
+          const dimIdsInChunk = new Set(
+            chunk.flatMap((item) => item.doc.dimensionIds),
+          );
+          const chunkDims = state.plan.dimensions.filter((d) =>
+            dimIdsInChunk.has(d.id),
+          );
+          const primary = chunkDims[0] ?? chunk[0].primaryDim;
+          batches.push({
+            dimensionId: chunkDims.map((d) => d.id).join(", ") || primary.id,
+            dimensionName:
+              chunkDims.map((d) => d.name).join(" / ") || primary.name,
+            dimensionDescription: chunkDims
+              .map((d) => `${d.id} (${d.name}): ${d.description}`)
+              .join(" | "),
+            keyQuestions: chunkDims.flatMap((d) => d.keyQuestions),
+            documents: chunk.map((item) => item.doc),
+            batchIndex: Math.floor(i / this.maxBatchDocs) + 1,
+            totalBatchesForDim: totalBatchesAll,
+          });
         }
 
         console.log(
@@ -672,61 +928,111 @@ export class ResearchAnswerPipeline {
           typeof evidenceSchema
         >["disagreements"] = [];
         const collectedGaps: string[] = [];
+        const batchExtractions: Record<
+          string,
+          z.infer<typeof batchExtractionSchema>
+        > = { ...(state.batchExtractions ?? {}) };
 
         for (let idx = 0; idx < batches.length; idx++) {
           const batch = batches[idx];
-          const batchDocs = batch.documents.map((d) => ({
-            url: d.url,
-            title: d.title,
-            dimensionIds: d.dimensionIds,
-            passages: documentaryPassages(d.content),
-            excerptTruncated: d.content.length > 12000,
-          }));
-          const totalChars = batch.documents.reduce(
-            (acc, d) => acc + d.content.length,
-            0,
-          );
-          console.log(
-            `[${new Date().toISOString()}] [SYNTHESIS-BATCH ${idx + 1}/${batches.length}] Dimensión "${batch.dimensionName}" (Lote ${batch.batchIndex}/${batch.totalBatchesForDim}, ${batch.documents.length} docs, ${totalChars.toLocaleString()} caracteres)...`,
-          );
+          const batchKey = batch.documents.map((d) => d.url).join("|");
+          let parsedBatch = batchExtractions[batchKey]
+            ? structuredClone(batchExtractions[batchKey])
+            : undefined;
+          if (parsedBatch) {
+            console.log(
+              `[${new Date().toISOString()}] [SYNTHESIS-BATCH ${idx + 1}/${batches.length}] Reutilizando lote en caché (${batch.documents.length} docs, ${parsedBatch.claims.length} afirmaciones)`,
+            );
+          } else {
+            const batchDocs = batch.documents.map((d) => ({
+              url: d.url,
+              title: d.title,
+              dimensionIds: d.dimensionIds,
+              passages: documentaryPassages(d.content),
+              excerptTruncated: d.content.length > 12000,
+            }));
+            const totalChars = batch.documents.reduce(
+              (acc, d) => acc + d.content.length,
+              0,
+            );
+            console.log(
+              `[${new Date().toISOString()}] [SYNTHESIS-BATCH ${idx + 1}/${batches.length}] Dimensión "${batch.dimensionName}" (Lote ${batch.batchIndex}/${batch.totalBatchesForDim}, ${batch.documents.length} docs, ${totalChars.toLocaleString()} caracteres)...`,
+            );
 
-          const batchPrompt = [
-            "# ROL Y OBJETIVO",
-            `Investiga y extrae evidencia en español para la dimensión "${batch.dimensionName}" (${batch.dimensionId}) del Encargo usando ÚNICAMENTE los documentos consultados suministrados y datos del cliente. Devuelve ÚNICAMENTE un objeto JSON válido acorde al esquema.`,
-            "Extrae entre 2 y 5 afirmaciones rigurosas y verificadas para esta dimensión (mediciones empíricas, cifras clave o desacuerdos). Sé conciso.",
-            "",
-            "# REGLAS DE RESPALDO Y CITAS",
-            '1. Para cada cita y cifra de una afirmación, selecciona el passageId exacto (ej. "p0", "p1") y sourceUrl de DOCUMENTOS CONSULTADOS DEL LOTE.',
-            "2. El servidor copia automáticamente el texto del pasaje; NO inventes passageId ni parafrasees.",
-            '3. Los datos del cliente del Encargo usan sourceUrl "client:submission" y category "client_data".',
-            "4. Distingue mediciones empíricas de proyecciones a futuro y desacuerdos.",
-            "5. Si falta evidencia para responder preguntas clave de la dimensión, regístralo en unresolvedGaps.",
-            "",
-            "# ENCARGO:",
-            state.submission,
-            "",
-            "# DIMENSIÓN A INVESTIGAR:",
-            JSON.stringify(
-              {
-                id: batch.dimensionId,
-                name: batch.dimensionName,
-                description: batch.dimensionDescription,
-                keyQuestions: batch.keyQuestions,
-              },
-              null,
-              2,
-            ),
-            "",
-            "# DOCUMENTOS CONSULTADOS DEL LOTE (usa passageId de aquí):",
-            JSON.stringify(batchDocs, null, 2),
-          ].join("\n");
+            const batchPrompt = [
+              "# ROL Y OBJETIVO",
+              `Investiga y extrae evidencia en español para la dimensión "${batch.dimensionName}" (${batch.dimensionId}) del Encargo usando ÚNICAMENTE los documentos consultados suministrados y datos del cliente. Devuelve ÚNICAMENTE un objeto JSON válido acorde al esquema.`,
+              "Extrae entre 2 y 5 afirmaciones rigurosas y verificadas para esta dimensión (mediciones empíricas, cifras clave o desacuerdos). Sé conciso.",
+              "",
+              "# REGLAS DE RESPALDO Y CITAS",
+              '1. Para cada cita y cifra de una afirmación, selecciona el passageId exacto (ej. "p0", "p1") y sourceUrl de DOCUMENTOS CONSULTADOS DEL LOTE.',
+              '2. El servidor copia automáticamente el texto del pasaje a partir de passageId; deja "quote": "" vacío cuando uses passageId para ahorrar tokens y evitar truncamiento JSON.',
+              '3. Los datos del cliente del Encargo usan sourceUrl "client:submission" y category "client_data".',
+              "4. Distingue mediciones empíricas de proyecciones a futuro y desacuerdos.",
+              "5. Si falta evidencia para responder preguntas clave de la dimensión, regístralo en unresolvedGaps.",
+              "",
+              "# ENCARGO:",
+              state.submission,
+              "",
+              "# DIMENSIÓN A INVESTIGAR:",
+              JSON.stringify(
+                {
+                  id: batch.dimensionId,
+                  name: batch.dimensionName,
+                  description: batch.dimensionDescription,
+                  keyQuestions: batch.keyQuestions,
+                },
+                null,
+                2,
+              ),
+              "",
+              "# DOCUMENTOS CONSULTADOS DEL LOTE (usa passageId de aquí):",
+              JSON.stringify(batchDocs, null, 2),
+            ].join("\n");
 
-          const validateBatchDraft = (value: unknown) => {
-            const draft = batchExtractionSchema.parse(value);
-            const issues = resolvePassages(
+            const validateBatchDraft = (value: unknown) => {
+              const draft = batchExtractionSchema.parse(value);
+              const issues = resolvePassages(
+                {
+                  title: "batch",
+                  claims: draft.claims,
+                  answer: [],
+                  disagreements: [],
+                  unresolvedGaps: [],
+                  followUpQueries: [],
+                },
+                batch.documents,
+                state.submission,
+              );
+              if (issues.length)
+                throw new Error(
+                  `Batch passage resolution issues: ${issues.join("; ")}`,
+                );
+            };
+
+            let rawBatch: unknown;
+            try {
+              rawBatch = await this.options.model.generateStructured(
+                batchPrompt,
+                {
+                  schema: z.toJSONSchema(batchExtractionSchema),
+                  validate: validateBatchDraft,
+                },
+              );
+            } catch {
+              rawBatch = await this.options.model.generateStructured(
+                batchPrompt,
+                {
+                  schema: z.toJSONSchema(batchExtractionSchema),
+                  validate: validateBatchDraft,
+                },
+              );
+            }
+            parsedBatch = batchExtractionSchema.parse(rawBatch);
+            resolvePassages(
               {
                 title: "batch",
-                claims: draft.claims,
+                claims: parsedBatch.claims,
                 answer: [],
                 disagreements: [],
                 unresolvedGaps: [],
@@ -735,49 +1041,34 @@ export class ResearchAnswerPipeline {
               batch.documents,
               state.submission,
             );
-            if (issues.length)
-              throw new Error(
-                `Batch passage resolution issues: ${issues.join("; ")}`,
-              );
-          };
+            batchExtractions[batchKey] = structuredClone(parsedBatch);
+            onTrace({ batchExtractions });
+            console.log(
+              `[${new Date().toISOString()}] [SYNTHESIS-BATCH ${idx + 1}/${batches.length}] Completado: ${parsedBatch.claims.length} afirmaciones extraídas`,
+            );
+          }
 
-          const rawBatch = await this.options.model.generateStructured(
-            batchPrompt,
-            {
-              schema: z.toJSONSchema(batchExtractionSchema),
-              validate: validateBatchDraft,
-            },
-          );
-          const parsedBatch = batchExtractionSchema.parse(rawBatch);
-          resolvePassages(
-            {
-              title: "batch",
-              claims: parsedBatch.claims,
-              answer: [],
-              disagreements: [],
-              unresolvedGaps: [],
-              followUpQueries: [],
-            },
-            batch.documents,
-            state.submission,
-          );
-
+          const validPlanDims = new Set(state.plan.dimensions.map((d) => d.id));
+          const fallbackDimId =
+            batch.dimensionId.split(",")[0]?.trim() ||
+            state.plan.dimensions[0]!.id;
           const idMap = new Map<string, string>();
           for (const c of parsedBatch.claims) {
             const newId = `c${allClaims.length + 1}`;
             idMap.set(c.id, newId);
             c.id = newId;
-            c.dimensionId = batch.dimensionId;
+            if (!validPlanDims.has(c.dimensionId)) {
+              c.dimensionId = fallbackDimId;
+            }
             allClaims.push(c);
           }
           for (const d of parsedBatch.disagreements) {
             d.claimIds = d.claimIds.map((oldId) => idMap.get(oldId) ?? oldId);
-            allDisagreements.push(d);
+            if (d.claimIds.length >= 2) {
+              allDisagreements.push(d);
+            }
           }
           collectedGaps.push(...parsedBatch.unresolvedGaps);
-          console.log(
-            `[${new Date().toISOString()}] [SYNTHESIS-BATCH ${idx + 1}/${batches.length}] Completado: ${parsedBatch.claims.length} afirmaciones extraídas`,
-          );
         }
 
         console.log(
@@ -792,7 +1083,7 @@ export class ResearchAnswerPipeline {
           "# REGLAS DE SÍNTESIS",
           '1. Redacta párrafos explicativos en "answer", enlazando cada conclusión con los claimIds correspondientes.',
           "2. No inventes afirmaciones que no figuren en la lista de afirmaciones extraídas.",
-          '3. Identifica desacuerdos entre fuentes en "disagreements" citando los claimIds involucrados.',
+          '3. Identifica desacuerdos entre fuentes en "disagreements" citando al menos 2 claimIds involucrados.',
           '4. Refleja lagunas pendientes en "unresolvedGaps".',
           "",
           "# ENCARGO:",
@@ -827,12 +1118,22 @@ export class ResearchAnswerPipeline {
           .filter(Boolean)
           .join("\n");
 
-        const rawReduce = await this.options.model.generateStructured(
-          reducePrompt,
-          {
-            schema: z.toJSONSchema(reduceSchema),
-          },
-        );
+        let rawReduce: unknown;
+        try {
+          rawReduce = await this.options.model.generateStructured(
+            reducePrompt,
+            {
+              schema: z.toJSONSchema(reduceSchema),
+            },
+          );
+        } catch {
+          rawReduce = await this.options.model.generateStructured(
+            reducePrompt,
+            {
+              schema: z.toJSONSchema(reduceSchema),
+            },
+          );
+        }
         const parsedReduce = reduceSchema.parse(rawReduce);
 
         const validClaimIds = new Set(allClaims.map((c) => c.id));
@@ -850,7 +1151,10 @@ export class ResearchAnswerPipeline {
           title: parsedReduce.title,
           claims: allClaims,
           answer: parsedReduce.answer,
-          disagreements: [...allDisagreements, ...parsedReduce.disagreements],
+          disagreements: [
+            ...allDisagreements,
+            ...parsedReduce.disagreements,
+          ].filter((d) => d.claimIds.length >= 2),
           unresolvedGaps: [
             ...new Set([...collectedGaps, ...parsedReduce.unresolvedGaps]),
           ],
@@ -869,9 +1173,10 @@ export class ResearchAnswerPipeline {
             );
           });
         }
-        onTrace({ draft: evidence });
+        onTrace({ draft: evidence, batchExtractions });
         return {
           evidence,
+          batchExtractions,
           queries: evidence.followUpQueries,
           feedback: [],
           needsCorrection: false,
@@ -881,6 +1186,21 @@ export class ResearchAnswerPipeline {
       })
       .addNode("verify", async (state) => {
         onStage("verifying");
+        if (
+          seedTrace?.grounding &&
+          !state.verifyRetries &&
+          !state.needsCorrection
+        ) {
+          console.log(
+            `[${new Date().toISOString()}] [VERIFY] Reutilizando verificación en caché`,
+          );
+          onTrace({ grounding: state.grounding });
+          return {
+            grounding: state.grounding,
+            needsCorrection: false,
+            feedback: [],
+          };
+        }
         console.log(
           `[${new Date().toISOString()}] [VERIFY] Verificando respaldo de ${state.evidence.claims.length} afirmaciones y cobertura de ${state.plan.dimensions.length} dimensiones...`,
         );
@@ -990,6 +1310,193 @@ export class ResearchAnswerPipeline {
           groundingAttempts,
         };
       })
+      .addNode("storytelling", async (state) => {
+        onStage("storytelling");
+        console.log(
+          `[${new Date().toISOString()}] [STORYTELLING] Elaborando narrativa y storyboard interno para ${state.evidence.claims.length} afirmaciones...`,
+        );
+        const requiredDimensions = [
+          ...new Set(state.evidence.claims.map((c) => c.dimensionId)),
+        ];
+        const validClaimIds = state.evidence.claims.map((c) => c.id);
+        const compactPlan = {
+          coreQuestion: state.plan.coreQuestion,
+          dimensions: state.plan.dimensions.map((d) => ({
+            id: d.id,
+            name: d.name,
+            description: d.description,
+          })),
+        };
+        const compactEvidence = {
+          title: state.evidence.title,
+          claims: state.evidence.claims.map((c) => ({
+            id: c.id,
+            dimensionId: c.dimensionId,
+            category: c.category,
+            statement: c.statement,
+            figures: c.figures.map((f) => ({
+              metricName: f.metricName,
+              value: f.value,
+              unit: f.unit,
+              timeframe: f.timeframe,
+              kind: f.kind,
+            })),
+            sources: c.citations.map((cit) => cit.sourceUrl),
+          })),
+          answer: state.evidence.answer,
+          disagreements: state.evidence.disagreements,
+          unresolvedGaps: state.evidence.unresolvedGaps,
+        };
+        const storytellingPrompt = [
+          "# STORYTELLING: ROL Y OBJETIVO",
+          "Crea la Narrativa y el Storyboard interno en español a partir del Encargo, el Plan de Investigación y la Evidencia verificada.",
+          "Tú decides libremente la estructura, extensión, número de secciones/escenas pertinentes y conceptos visuales para responder la pregunta con progresión clara y matices; NO fuerces 5 escenas, una misma secuencia argumental ni un catálogo visual fijo.",
+          "",
+          "# REGLAS ESTRICTAS DE VALIDACIÓN (OBLIGATORIAS):",
+          `1. Usa ÚNICAMENTE dimensionIds del Plan (${state.plan.dimensions.map((d) => d.id).join(", ")}) y asegúrate de que las secciones de "narrative.sections" cubran TODAS las dimensiones con afirmaciones: [${requiredDimensions.join(", ")}].`,
+          `2. Usa ÚNICAMENTE claimIds existentes en EVIDENCIA VERIFICADA: [${validClaimIds.join(", ")}].`,
+          '3. Cada escena en "storyboard.scenes" debe referenciar un "sectionId" que exista exactamente como "id" en "narrative.sections".',
+          '4. Si existen afirmaciones con category "client_data" o desacuerdos en "disagreements", DEBES citar sus claimIds en los párrafos de la narrativa.',
+          '5. PROHIBIDO inventar, redondear o calcular nuevas cifras: cualquier número de 2 o más dígitos o con decimales que escribas en "thesis", "paragraphs[].text" o "takeaway" DEBE aparecer exactamente en la EVIDENCIA VERIFICADA o en el ENCARGO.',
+          "6. Devuelve ÚNICAMENTE JSON válido minificado (en una sola línea, sin bloques markdown) acorde al esquema.",
+          "",
+          "# ENCARGO:",
+          state.submission,
+          "",
+          "# PLAN DE INVESTIGACIÓN:",
+          JSON.stringify(compactPlan),
+          "",
+          "# EVIDENCIA VERIFICADA:",
+          JSON.stringify(compactEvidence),
+        ].join("\n");
+
+        const rejectedAttempts: GroundingAttempt[] = [];
+        const validateStorytelling = (value: unknown) => {
+          const draft = storytellingOutputSchema.parse(value);
+          const issues = verifyStorytelling(
+            draft,
+            state.evidence,
+            state.plan,
+            state.submission,
+          );
+          if (!issues.length) return;
+          rejectedAttempts.push({
+            stage: "storytelling",
+            storytelling: draft,
+            issues,
+          });
+          onTrace({
+            groundingAttempts: [
+              ...state.groundingAttempts,
+              ...rejectedAttempts,
+            ],
+          });
+          throw new Error(
+            `Unsupported storytelling draft: ${issues.join("; ")}`,
+          );
+        };
+
+        const runStorytelling = (correctionIssues: string[] = []) => {
+          const prompt = [
+            storytellingPrompt,
+            correctionIssues.length
+              ? `\n# CORRECCIONES REQUERIDAS (PRIORIDAD - CORRIGE ESTOS PUNTOS):\n${correctionIssues.map((i) => `- ${i}`).join("\n")}`
+              : "",
+          ]
+            .filter(Boolean)
+            .join("\n");
+          return (
+            this.options.storytellingModel ?? this.options.model
+          ).generateStructured(prompt, {
+            schema: z.toJSONSchema(storytellingOutputSchema),
+            validate: validateStorytelling,
+          });
+        };
+
+        let raw: unknown;
+        try {
+          raw = await runStorytelling();
+        } catch (error) {
+          if (!rejectedAttempts.length) throw error;
+          raw = await runStorytelling(rejectedAttempts.at(-1)!.issues);
+        }
+        const parsed = storytellingOutputSchema.parse(raw);
+        const groundingAttempts: GroundingAttempt[] = [
+          ...state.groundingAttempts,
+          ...rejectedAttempts,
+          { stage: "storytelling", storytelling: parsed, issues: [] },
+        ];
+        onTrace({ groundingAttempts });
+        const claimMap = new Map(
+          state.evidence.claims.map((c) => {
+            const assessed = state.grounding.checks.find(
+              (check) => check.claimId === c.id,
+            );
+            const sourceIndependence =
+              c.category === "client_data" ||
+              new Set(c.citations.map((ref) => new URL(ref.sourceUrl).hostname))
+                .size === 1
+                ? ("single_origin" as const)
+                : (assessed?.sourceIndependence ?? "single_origin");
+            return [
+              c.id,
+              {
+                ...c,
+                sourceIndependence,
+                isSingleSource: sourceIndependence !== "independent_origins",
+              },
+            ];
+          }),
+        );
+        const disagreementClaimIds = new Set(
+          state.evidence.disagreements.flatMap((d) => d.claimIds),
+        );
+        const storyboard: ResearchStoryboard = {
+          narrativeArc: parsed.storyboard.narrativeArc,
+          scenes: parsed.storyboard.scenes.map((scene) => {
+            const sceneClaims = scene.claimIds
+              .map((id) => claimMap.get(id))
+              .filter((c): c is NonNullable<typeof c> => Boolean(c));
+            return {
+              ...scene,
+              nuances: {
+                hasMeasurement: sceneClaims.some(
+                  (c) =>
+                    c.category === "measurement" ||
+                    c.figures.some((f) => f.kind === "measurement"),
+                ),
+                hasProjection: sceneClaims.some(
+                  (c) =>
+                    c.category === "projection" ||
+                    c.figures.some((f) => f.kind === "projection"),
+                ),
+                hasSingleSource: sceneClaims.some((c) => c.isSingleSource),
+                hasClientData: sceneClaims.some(
+                  (c) =>
+                    c.category === "client_data" ||
+                    c.citations.some(
+                      (ref) => ref.sourceUrl === "client:submission",
+                    ),
+                ),
+                hasDisagreement: sceneClaims.some(
+                  (c) =>
+                    c.category === "disagreement" ||
+                    disagreementClaimIds.has(c.id),
+                ),
+              },
+            };
+          }),
+        };
+        onTrace({ narrative: parsed.narrative, storyboard });
+        console.log(
+          `[${new Date().toISOString()}] [STORYTELLING] Completado: ${parsed.narrative.sections.length} secciones narrativas y ${storyboard.scenes.length} escenas en storyboard.`,
+        );
+        return {
+          narrative: parsed.narrative,
+          storyboard,
+          groundingAttempts,
+        };
+      })
       .addEdge(START, "planning")
       .addEdge("planning", "consult")
       .addEdge("consult", "synthesize")
@@ -1001,10 +1508,23 @@ export class ResearchAnswerPipeline {
             : "verify",
       )
       .addConditionalEdges("verify", (state) =>
-        state.needsCorrection ? "synthesize" : END,
+        state.needsCorrection ? "synthesize" : "storytelling",
       )
+      .addEdge("storytelling", END)
       .compile(); // No checkpointer: evidence retention is not execution recovery.
-    const state = await graph.invoke({ submission }, { recursionLimit: 10 });
+    const state = await graph.invoke(
+      {
+        submission,
+        ...(seedTrace?.plan ? { plan: seedTrace.plan } : {}),
+        ...(seedTrace?.documents ? { documents: seedTrace.documents } : {}),
+        ...(seedTrace?.batchExtractions
+          ? { batchExtractions: seedTrace.batchExtractions }
+          : {}),
+        ...(seedTrace?.draft ? { evidence: seedTrace.draft } : {}),
+        ...(seedTrace?.grounding ? { grounding: seedTrace.grounding } : {}),
+      },
+      { recursionLimit: 12 },
+    );
     const claims = state.evidence.claims.map((c) => {
       const assessed = state.grounding.checks.find(
         (check) => check.claimId === c.id,
@@ -1039,6 +1559,8 @@ export class ResearchAnswerPipeline {
       plan: state.plan,
       documents: state.documents,
       grounding: state.grounding,
+      narrative: state.narrative,
+      storyboard: state.storyboard,
       durationMs: Date.now() - started,
       evidence: {
         ...state.evidence,

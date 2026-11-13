@@ -30,6 +30,7 @@ export interface ResearchJob {
 export interface ResearchJobOptions {
   model: () => OpenRouterModel;
   planningModel?: () => OpenRouterModel;
+  storytellingModel?: () => OpenRouterModel;
   tools: () => ExaResearchTool;
   evidenceDir: string;
 }
@@ -43,6 +44,7 @@ export class ResearchJobs {
     // Validate live service configuration before accepting the Encargo.
     const model = this.options.model();
     const planningModel = this.options.planningModel?.() ?? model;
+    const storytellingModel = this.options.storytellingModel?.() ?? model;
     const tools = this.options.tools();
     const job: ResearchJob = {
       jobId: randomBytes(24).toString("hex"),
@@ -53,7 +55,14 @@ export class ResearchJobs {
     console.log(
       `[${new Date().toISOString()}] [JOB ${job.jobId}] [SUBMITTED] Encargo recibido (${text.length} caracteres): "${text.slice(0, 80).replace(/\n/g, " ")}..."`,
     );
-    void this.execute(job, text, model, planningModel, tools);
+    void this.execute(
+      job,
+      text,
+      model,
+      planningModel,
+      storytellingModel,
+      tools,
+    );
     return { jobId: job.jobId, status: "queued" };
   }
 
@@ -75,6 +84,7 @@ export class ResearchJobs {
     text: string,
     model: OpenRouterModel,
     planningModel: OpenRouterModel,
+    storytellingModel: OpenRouterModel,
     tools: ExaResearchTool,
   ): Promise<void> {
     const started = Date.now();
@@ -82,6 +92,7 @@ export class ResearchJobs {
       const pipeline = new ResearchAnswerPipeline({
         model,
         planningModel,
+        storytellingModel,
         search: tools,
         fetcher: tools,
       });
@@ -109,9 +120,9 @@ export class ResearchJobs {
         `[${new Date().toISOString()}] [JOB ${job.jobId}] [FAILED] Error: ${job.error}`,
       );
     }
-    const models = [...new Set([model, planningModel])].flatMap(
-      (m) => m.metrics,
-    );
+    const models = [
+      ...new Set([model, planningModel, storytellingModel]),
+    ].flatMap((m) => m.metrics);
     const entries = [...models, ...tools.metrics];
     job.metrics = {
       models,

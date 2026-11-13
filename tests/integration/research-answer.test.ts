@@ -48,6 +48,70 @@ describe("Encargo → respuesta investigada", () => {
         invoke: async (_id, messages) => {
           seen.push(messages.map((m) => m.content).join("\n"));
           const call = calls++;
+          if (seen.at(-1)!.includes("# STORYTELLING: ROL Y OBJETIVO"))
+            return {
+              text: JSON.stringify({
+                narrative: {
+                  title: "Consumo observado y datos propios",
+                  subtitle:
+                    "Contraste entre medición externa y registro doméstico",
+                  thesis: percentFigure
+                    ? "La cuota observada fue 42,5 % en 2025 frente a los 18 kWh aportados por el cliente."
+                    : "El consumo observado fue 42,5 kWh en 2025 frente a los 18 kWh aportados por el cliente.",
+                  sections: [
+                    {
+                      id: "sec-1",
+                      heading: "Medición observada y referencia del cliente",
+                      role: "synthesis",
+                      dimensionIds: ["consumo", "hogar"],
+                      disagreementTopics: [],
+                      paragraphs: [
+                        {
+                          text: percentFigure
+                            ? "La cuota externa es 42,5 %; los 18 kWh aportados tienen otra procedencia."
+                            : "La medición externa es 42,5 kWh; los 18 kWh aportados tienen otra procedencia.",
+                          claimIds: ["c1", "c2"],
+                        },
+                      ],
+                      takeaway:
+                        "Es necesario contrastar la serie histórica y verificar los 18 kWh.",
+                    },
+                  ],
+                },
+                storyboard: {
+                  narrativeArc:
+                    "Comparativa entre medición externa y dato del cliente",
+                  scenes: [
+                    {
+                      id: "sc-1",
+                      sectionId: "sec-1",
+                      title: "Consumo externo frente a registro del cliente",
+                      narrativeGoal: "Mostrar diferencia de procedencia",
+                      visualConcept:
+                        "Comparación de barras con nota de procedencia",
+                      visualKind: "provenance_comparison",
+                      claimIds: ["c1", "c2"],
+                      dimensionIds: ["consumo", "hogar"],
+                      scrollTransitions: [
+                        {
+                          step: "Mostrar medición de 2025",
+                          visualChange: "Resaltar barra principal",
+                          claimIds: ["c1"],
+                        },
+                        {
+                          step: "Añadir dato del cliente",
+                          visualChange: "Mostrar referencia de 18 kWh",
+                          claimIds: ["c2"],
+                        },
+                      ],
+                    },
+                  ],
+                },
+              }),
+              inputTokens: 10,
+              outputTokens: 10,
+              costUsd: 0,
+            };
           if (seen.at(-1)!.includes("Verify research grounding,"))
             return {
               text: JSON.stringify({

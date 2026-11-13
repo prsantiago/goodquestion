@@ -69,6 +69,7 @@ export function LandingPage() {
                       researching: "Buscando y leyendo fuentes…",
                       synthesizing: "Contrastando la evidencia…",
                       verifying: "Comprobando afirmaciones y citas…",
+                      storytelling: "Elaborando la narrativa y el storyboard…",
                     } as Record<string, string>
                   )[job.status] ?? "Investigación en curso…",
                 );
@@ -123,17 +124,96 @@ export function AnswerPage({
   metrics?: ResearchMetrics;
 }) {
   const evidence = result.evidence;
+  const narrative = result.narrative;
   const sources = result.documents;
+  const sectionNuances = (claimIds: string[]) => {
+    const cited = claimIds
+      .map((id) => evidence.claims.find((c) => c.id === id))
+      .filter((c): c is NonNullable<typeof c> => Boolean(c));
+    const tags: string[] = [];
+    if (
+      cited.some(
+        (c) =>
+          c.category === "measurement" ||
+          c.figures.some((f) => f.kind === "measurement"),
+      )
+    )
+      tags.push("Medición");
+    if (
+      cited.some(
+        (c) =>
+          c.category === "projection" ||
+          c.figures.some((f) => f.kind === "projection"),
+      )
+    )
+      tags.push("Proyección");
+    if (cited.some((c) => c.isSingleSource)) tags.push("Fuente única");
+    if (
+      cited.some(
+        (c) =>
+          c.category === "client_data" ||
+          c.citations.some((r) => r.sourceUrl === "client:submission"),
+      )
+    )
+      tags.push("Datos del cliente");
+    if (
+      cited.some(
+        (c) =>
+          c.category === "disagreement" ||
+          evidence.disagreements.some((d) => d.claimIds.includes(c.id)),
+      )
+    )
+      tags.push("Desacuerdo");
+    return tags;
+  };
   return (
     <main className="shell answer">
       <header>
         <a className="brand" href="/">
-          GoodQuestion<span> / respuesta investigada</span>
+          GoodQuestion<span> / explicación narrada</span>
         </a>
       </header>
       <p className="eyebrow">{sources.length} documentos consultados</p>
-      <h1>{evidence.title}</h1>
+      <h1>{narrative?.title ?? evidence.title}</h1>
+      {narrative?.subtitle && <p className="lead">{narrative.subtitle}</p>}
       <p className="lead">{result.plan.coreQuestion}</p>
+      {narrative?.thesis && (
+        <Card>
+          <p className="eyebrow">Tesis central</p>
+          <p className="answer-paragraph">{narrative.thesis}</p>
+        </Card>
+      )}
+      {narrative?.sections.length ? (
+        <section aria-label="Narrativa">
+          {narrative.sections.map((sec) => {
+            const citedIds = [
+              ...new Set(sec.paragraphs.flatMap((p) => p.claimIds)),
+            ];
+            const nuances = sectionNuances(citedIds);
+            return (
+              <Card key={sec.id}>
+                {nuances.length > 0 && (
+                  <p className="eyebrow">{nuances.join(" · ")}</p>
+                )}
+                <h2>{sec.heading}</h2>
+                {sec.paragraphs.map((p, i) => (
+                  <p className="answer-paragraph" key={i}>
+                    {p.text}{" "}
+                    {p.claimIds.map((id) => (
+                      <a className="citation" href={`#${id}`} key={id}>
+                        [{evidence.claims.findIndex((c) => c.id === id) + 1}]
+                      </a>
+                    ))}
+                  </p>
+                ))}
+                <p>
+                  <strong>Conclusión:</strong> {sec.takeaway}
+                </p>
+              </Card>
+            );
+          })}
+        </section>
+      ) : null}
       <section aria-label="Respuesta">
         {evidence.answer.map((p, i) => (
           <p className="answer-paragraph" key={i}>

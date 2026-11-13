@@ -81,6 +81,66 @@ describe("Batched Synthesis for Multidimensional Research", () => {
         const prompt = messages.map((m) => m.content).join("\n");
         recordedPrompts.push(prompt);
 
+        if (prompt.includes("# STORYTELLING: ROL Y OBJETIVO")) {
+          return {
+            text: JSON.stringify({
+              narrative: {
+                title: "Transformación tecnológica y logística del reciclaje",
+                subtitle: "Sensores y cadena de suministro en 2025",
+                thesis:
+                  "La tecnología y la logística operan conjuntamente para procesar entre 10 y 16 toneladas en 2025.",
+                sections: [
+                  {
+                    id: "sec-1",
+                    heading: "Integración de sensores y logística",
+                    role: "synthesis",
+                    dimensionIds: ["tech", "logistics"],
+                    disagreementTopics: [],
+                    paragraphs: [
+                      {
+                        text: "En 2025 se procesaron 10 toneladas en la dimensión tecnológica y 16 toneladas en logística.",
+                        claimIds: ["c1", "c2"],
+                      },
+                    ],
+                    takeaway:
+                      "Ambas dimensiones sostienen la capacidad de reciclaje.",
+                  },
+                ],
+              },
+              storyboard: {
+                narrativeArc: "De sensores en planta a recolección logística",
+                scenes: [
+                  {
+                    id: "sc-1",
+                    sectionId: "sec-1",
+                    title: "Flujo entre sensores y logística",
+                    narrativeGoal: "Mostrar aportación por dimensión",
+                    visualConcept: "Diagrama de flujo por dimensión",
+                    visualKind: "dimension_flow",
+                    claimIds: ["c1", "c2"],
+                    dimensionIds: ["tech", "logistics"],
+                    scrollTransitions: [
+                      {
+                        step: "Mostrar sensores",
+                        visualChange: "Resaltar 10 toneladas",
+                        claimIds: ["c1"],
+                      },
+                      {
+                        step: "Mostrar logística",
+                        visualChange: "Resaltar 16 toneladas",
+                        claimIds: ["c2"],
+                      },
+                    ],
+                  },
+                ],
+              },
+            }),
+            inputTokens: 100,
+            outputTokens: 80,
+            costUsd: 0,
+          };
+        }
+
         if (prompt.includes("Verify research grounding,")) {
           return {
             text: JSON.stringify({
@@ -267,12 +327,20 @@ describe("Batched Synthesis for Multidimensional Research", () => {
       maxBatchDocs: 6,
     });
 
-    const result = await pipeline.run(brief);
+    let traceSnapshot: any = {};
+    const result = await pipeline.run(
+      brief,
+      () => {},
+      (trace) => {
+        traceSnapshot = { ...traceSnapshot, ...trace };
+      },
+    );
 
     expect(result.evidence.claims.length).toBeGreaterThanOrEqual(2);
     expect(result.evidence.title).toBe(
       "Transformación tecnológica y logística del reciclaje",
     );
+    expect(Object.keys(traceSnapshot.batchExtractions ?? {})).toHaveLength(2);
 
     // Key regression assertion: No single prompt to the LLM should contain more than 8 documents!
     for (const prompt of recordedPrompts) {
@@ -287,5 +355,27 @@ describe("Batched Synthesis for Multidimensional Research", () => {
         expect(uniqueDocsInPrompt.size).toBeLessThanOrEqual(8);
       }
     }
+
+    // Verify that if batch 1 is cached in batchExtractions and batch 2 is not, only batch 2 is called
+    const firstBatchKey = Object.keys(traceSnapshot.batchExtractions)[0]!;
+    recordedPrompts.length = 0;
+    await pipeline.run(
+      brief,
+      () => {},
+      () => {},
+      {
+        plan: traceSnapshot.plan,
+        documents: traceSnapshot.documents,
+        batchExtractions: {
+          [firstBatchKey]: traceSnapshot.batchExtractions[firstBatchKey],
+        },
+      },
+    );
+    const batchCallsOnResume = recordedPrompts.filter((p) =>
+      p.includes("DOCUMENTOS CONSULTADOS DEL LOTE"),
+    );
+    expect(batchCallsOnResume).toHaveLength(1);
+    expect(batchCallsOnResume[0]).toContain('"https://example.org/doc-7"');
+    expect(batchCallsOnResume[0]).not.toContain('"https://example.org/doc-1"');
   });
 });
