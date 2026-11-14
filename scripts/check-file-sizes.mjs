@@ -9,10 +9,6 @@ const MAX_STANDARD_LINES = 400;
 // and should ratchet downward as deepening refactors land.
 const LEGACY_CEILINGS = {
   'src/orchestrator/research-answer.ts': 1600,
-  'src/agents/builder.ts': 1500,
-  'src/agents/storyteller.ts': 660,
-  'src/agents/researcher.ts': 470,
-  'src/adapters/search/live-search.ts': 460,
 };
 
 function collectSourceFiles(dir, fileList = []) {

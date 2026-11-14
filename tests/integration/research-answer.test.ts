@@ -397,7 +397,13 @@ describe("Encargo → respuesta investigada", () => {
         expect(result.result.evidence.unresolvedGaps).toContain(
           "No hay una segunda medición independiente.",
         );
-        const page = await (await fetch(`${url}/r/${job.jobId}`)).text();
+        const storyRes = await fetch(`${url}/r/${job.jobId}`);
+        expect(storyRes.status).toBe(200);
+        expect(storyRes.headers.get("x-robots-tag")).toBe("noindex, nofollow");
+        const page = await storyRes.text();
+        expect(page).toContain(
+          '<meta name="robots" content="noindex, nofollow">',
+        );
         expect(page).toContain(source);
         expect(page).toContain("42");
         expect(page).toContain("Datos del cliente");
