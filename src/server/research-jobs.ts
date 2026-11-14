@@ -92,6 +92,7 @@ export class ResearchJobs {
       const pipeline = new ResearchAnswerPipeline({
         model,
         planningModel,
+        storytellingModel,
         search: tools,
       });
       job.result = await pipeline.run(

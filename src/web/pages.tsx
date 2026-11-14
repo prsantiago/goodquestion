@@ -1,7 +1,9 @@
 import { useState } from "react";
+import { CLIENT_SOURCE_URL } from "../domain/evidence.js";
 import type { ResearchAnswer } from "../orchestrator/research-answer.js";
 import type { ResearchMetrics } from "../server/research-jobs.js";
 import { Button, Textarea, Card } from "./components.js";
+import { CitedParagraphs, SceneView } from "./scene-view.js";
 
 const labels: Record<string, string> = {
   measurement: "Medición",
@@ -124,53 +126,18 @@ export function AnswerPage({
   metrics?: ResearchMetrics;
 }) {
   const evidence = result.evidence;
-  const narrative = result.narrative;
+  const storyboard = result.storyboard;
+  const narrative = storyboard?.narrative;
   const sources = result.documents;
-  const sectionNuances = (claimIds: string[]) => {
-    const cited = claimIds
-      .map((id) => evidence.claims.find((c) => c.id === id))
-      .filter((c): c is NonNullable<typeof c> => Boolean(c));
-    const tags: string[] = [];
-    if (
-      cited.some(
-        (c) =>
-          c.category === "measurement" ||
-          c.figures.some((f) => f.kind === "measurement"),
-      )
-    )
-      tags.push("Medición");
-    if (
-      cited.some(
-        (c) =>
-          c.category === "projection" ||
-          c.figures.some((f) => f.kind === "projection"),
-      )
-    )
-      tags.push("Proyección");
-    if (cited.some((c) => c.isSingleSource)) tags.push("Fuente única");
-    if (
-      cited.some(
-        (c) =>
-          c.category === "client_data" ||
-          c.citations.some((r) => r.sourceUrl === "client:submission"),
-      )
-    )
-      tags.push("Datos del cliente");
-    if (
-      cited.some(
-        (c) =>
-          c.category === "disagreement" ||
-          evidence.disagreements.some((d) => d.claimIds.includes(c.id)),
-      )
-    )
-      tags.push("Desacuerdo");
-    return tags;
-  };
+  const sourceTitles = new Map(sources.map((s) => [s.url, s.title]));
+  const hasClientEvaluation =
+    evidence.clientEvidenceEvaluation.confirmedPoints.length > 0 ||
+    evidence.clientEvidenceEvaluation.contextualizedPoints.length > 0;
   return (
     <main className="shell answer">
       <header>
         <a className="brand" href="/">
-          GoodQuestion<span> / explicación narrada</span>
+          GoodQuestion<span> / historia visual</span>
         </a>
       </header>
       <p className="eyebrow">{sources.length} documentos consultados</p>
@@ -183,49 +150,61 @@ export function AnswerPage({
           <p className="answer-paragraph">{narrative.thesis}</p>
         </Card>
       )}
-      {narrative?.sections.length ? (
-        <section aria-label="Narrativa">
-          {narrative.sections.map((sec) => {
-            const citedIds = [
-              ...new Set(sec.paragraphs.flatMap((p) => p.claimIds)),
-            ];
-            const nuances = sectionNuances(citedIds);
-            return (
-              <Card key={sec.id}>
-                {nuances.length > 0 && (
-                  <p className="eyebrow">{nuances.join(" · ")}</p>
-                )}
-                <h2>{sec.heading}</h2>
-                {sec.paragraphs.map((p, i) => (
-                  <p className="answer-paragraph" key={i}>
-                    {p.text}{" "}
-                    {p.claimIds.map((id) => (
-                      <a className="citation" href={`#${id}`} key={id}>
-                        [{evidence.claims.findIndex((c) => c.id === id) + 1}]
-                      </a>
-                    ))}
-                  </p>
-                ))}
-                <p>
-                  <strong>Conclusión:</strong> {sec.takeaway}
-                </p>
-              </Card>
-            );
-          })}
+      {storyboard?.scenes.length ? (
+        <section aria-label="Escenas de la historia visual">
+          {storyboard.scenes.map((scene) => (
+            <SceneView
+              key={scene.id}
+              scene={scene}
+              claims={evidence.claims}
+              sourceTitles={sourceTitles}
+            />
+          ))}
         </section>
-      ) : null}
-      <section aria-label="Respuesta">
-        {evidence.answer.map((p, i) => (
-          <p className="answer-paragraph" key={i}>
-            {p.text}{" "}
-            {p.claimIds.map((id) => (
-              <a className="citation" href={`#${id}`} key={id}>
-                [{evidence.claims.findIndex((c) => c.id === id) + 1}]
-              </a>
-            ))}
-          </p>
-        ))}
-      </section>
+      ) : (
+        <section aria-label="Respuesta">
+          <CitedParagraphs
+            paragraphs={evidence.answer}
+            claims={evidence.claims}
+          />
+        </section>
+      )}
+      {narrative?.executiveConclusion && (
+        <Card>
+          <p className="eyebrow">Conclusión ejecutiva</p>
+          <p className="answer-paragraph">{narrative.executiveConclusion}</p>
+        </Card>
+      )}
+      {hasClientEvaluation && (
+        <Card>
+          <h2>Contraste con Evidencia del Cliente</h2>
+          {evidence.clientEvidenceEvaluation.confirmedPoints.length > 0 && (
+            <>
+              <h3>Puntos confirmados</h3>
+              <ul>
+                {evidence.clientEvidenceEvaluation.confirmedPoints.map(
+                  (pt, i) => (
+                    <li key={i}>{pt}</li>
+                  ),
+                )}
+              </ul>
+            </>
+          )}
+          {evidence.clientEvidenceEvaluation.contextualizedPoints.length >
+            0 && (
+            <>
+              <h3>Puntos contextualizados</h3>
+              <ul>
+                {evidence.clientEvidenceEvaluation.contextualizedPoints.map(
+                  (pt, i) => (
+                    <li key={i}>{pt}</li>
+                  ),
+                )}
+              </ul>
+            </>
+          )}
+        </Card>
+      )}
       <Card>
         <h2>Evidencia que respalda la respuesta</h2>
         {evidence.claims.map((c, i) => (
@@ -250,7 +229,7 @@ export function AnswerPage({
             {c.citations.map((ref, j) => (
               <blockquote key={j}>
                 <p>“{ref.quote}”</p>
-                {ref.sourceUrl === "client:submission" ? (
+                {ref.sourceUrl === CLIENT_SOURCE_URL ? (
                   <cite>Datos del cliente · sin verificación externa</cite>
                 ) : (
                   <cite>

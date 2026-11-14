@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { Submission } from "../domain/brief.js";
-import type { SourceReference } from "../domain/evidence.js";
+import type { EvidenceBase, SourceReference } from "../domain/evidence.js";
 import {
   DimensionSchema,
   PremiseAnalysisSchema,
@@ -9,6 +9,7 @@ import {
 } from "../domain/plan.js";
 import {
   AnswerParagraphSchema,
+  CLIENT_SOURCE_URL,
   ClaimSchema,
   DisagreementSchema,
   FigureSchema,
@@ -146,6 +147,63 @@ export function buildSynthesisPrompt(
     "",
     `Fuentes consultadas (Exa highlights):\n${formattedSources}`,
   ]
+    .join("\n")
+    .slice(0, MAX_PROMPT_CHARS);
+}
+
+export function buildStorytellingPrompt(
+  evidence: EvidenceBase,
+  submission?: Submission,
+): string {
+  const claimsBlock = evidence.claims
+    .slice(0, 30)
+    .map((c) => {
+      const figs = c.figures
+        .slice(0, 5)
+        .map(
+          (f) =>
+            `${f.metricName}=${f.value} ${f.unit ?? ""} (${f.timeframe ?? "s/f"}, ${f.kind}, singleSource=${f.isSingleSource}, url=${f.sourceUrl})`,
+        )
+        .join("; ");
+      return `- [${c.id}] (${c.category}, singleSource=${c.isSingleSource}, urls=${c.supportingSourceUrls.join(",")}): ${c.statement}${figs ? ` | Cifras: ${figs}` : ""}`;
+    })
+    .join("\n");
+
+  const disagreementsBlock = evidence.disagreements
+    .slice(0, 10)
+    .map(
+      (d) =>
+        `- ${d.topic}: A(${d.positionA.sourceUrl}: ${d.positionA.claim}) vs B(${d.positionB.sourceUrl}: ${d.positionB.claim})`,
+    )
+    .join("\n");
+
+  const sourcesBlock = evidence.sources
+    .slice(0, MAX_SYNTHESIS_SOURCES)
+    .map((s) => `- ${s.title} (${s.url})`)
+    .join("\n");
+
+  return [
+    "# STORYTELLING Y STORYBOARD POR ESCENAS",
+    "Transforma la evidencia verificada en una Narrativa y un Storyboard de Escenas en español orientados a la audiencia.",
+    "Cada párrafo debe citar únicamente claimIds existentes en la evidencia.",
+    "Cada Escena debe elegir un VisualBlock (metric_grid, bar_comparison, timeline_evolution, disagreement_split) con sourceUrl reales de las fuentes o 'client:submission' si es dato del cliente.",
+    "Distingue siempre 'measurement' vs 'projection', marca isSingleSource y conserva unidades explícitas.",
+    "",
+    `Título sugerido: ${evidence.title}`,
+    `Pregunta central: ${evidence.plan.coreQuestion}`,
+    submission?.targetAudience
+      ? `Audiencia objetivo: ${submission.targetAudience}`
+      : "",
+    `Veredicto de premisa (${evidence.coverageSummary.premiseVerdict}): ${evidence.coverageSummary.verdictRationale}`,
+    "",
+    `Afirmaciones verificadas:\n${claimsBlock || "Ninguna"}`,
+    disagreementsBlock ? `\nDesacuerdos:\n${disagreementsBlock}` : "",
+    `\nFuentes válidas:\n${sourcesBlock || "Ninguna"}`,
+    submission?.clientEvidence.length
+      ? `\nFuente válida para datos propios del cliente: ${CLIENT_SOURCE_URL}`
+      : "",
+  ]
+    .filter(Boolean)
     .join("\n")
     .slice(0, MAX_PROMPT_CHARS);
 }

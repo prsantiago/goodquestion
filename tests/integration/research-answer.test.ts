@@ -46,6 +46,39 @@ async function submitAndWait(baseUrl: string, text: string) {
   throw new Error("Timed out waiting for job");
 }
 
+function makeStoryboard(title: string) {
+  return {
+    narrative: {
+      title,
+      thesis: "El autoconsumo modera la demanda.",
+      executiveConclusion: "42,5 kWh verificados.",
+    },
+    scenes: [
+      {
+        id: "scene-1",
+        title: "Consumo observado",
+        paragraphs: [{ text: "42,5 kWh observados.", claimIds: ["c1"] }],
+        takeaway: "Dato verificado.",
+        visualBlock: {
+          kind: "metric_grid" as const,
+          title: "Cifras clave",
+          metrics: [
+            {
+              label: "Consumo observado",
+              value: "42.5",
+              unit: "kWh",
+              period: "2025",
+              figureKind: "measurement" as const,
+              isSingleSource: false,
+              sourceUrl: "https://ree.es/consumo-2025",
+            },
+          ],
+        },
+      },
+    ],
+  };
+}
+
 describe("createResearchApp: Encargo → Plan → Exa highlights → Síntesis + SourceVerification", () => {
   const brief = [
     "¿Cómo evoluciona el consumo eléctrico residencial en España?",
@@ -131,6 +164,16 @@ describe("createResearchApp: Encargo → Plan → Exa highlights → Síntesis +
                 object: schema.parse(validPlan),
                 inputTokens: 20,
                 outputTokens: 30,
+                costUsd: 0.001,
+              };
+            }
+            if (options.schemaName === "Storyboard") {
+              return {
+                object: schema.parse(
+                  makeStoryboard("Evolución del consumo residencial"),
+                ),
+                inputTokens: 25,
+                outputTokens: 35,
                 costUsd: 0.001,
               };
             }
@@ -288,6 +331,16 @@ describe("createResearchApp: Encargo → Plan → Exa highlights → Síntesis +
                 object: schema.parse(validPlan),
                 inputTokens: 10,
                 outputTokens: 10,
+                costUsd: 0.001,
+              };
+            }
+            if (options.schemaName === "Storyboard") {
+              return {
+                object: schema.parse(
+                  makeStoryboard("Consumo verificado tras fallback"),
+                ),
+                inputTokens: 10,
+                outputTokens: 15,
                 costUsd: 0.001,
               };
             }

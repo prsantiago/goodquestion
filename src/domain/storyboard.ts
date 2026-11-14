@@ -1,67 +1,102 @@
+import { z } from "zod";
 import type { IngestedBrief } from "./brief.js";
-import type { EvidenceBase, SourceReference } from "./evidence.js";
+import {
+  AnswerParagraphSchema,
+  FigureKindSchema,
+  type EvidenceBase,
+} from "./evidence.js";
 
-export type SceneType =
-  | "hook"
-  | "premise_challenge"
-  | "data_exploration"
-  | "disagreement"
-  | "synthesis"
-  | "verdict";
+export const MetricGridItemSchema = z.object({
+  label: z.string().min(1),
+  value: z.string().min(1),
+  unit: z.string().min(1),
+  period: z.string().min(1),
+  figureKind: FigureKindSchema,
+  isSingleSource: z.boolean(),
+  sourceUrl: z.string().min(1),
+  sourceTitle: z.string().optional(),
+});
 
-export type VisualType =
-  | "comparison_bars"
-  | "metric_cards"
-  | "timeline_evolution"
-  | "tension_balance"
-  | "quadrant_matrix"
-  | "network_flow"
-  | "source_drawer";
+export const BarComparisonItemSchema = z.object({
+  label: z.string().min(1),
+  value: z.number().finite(),
+  displayValue: z.string().min(1),
+  figureKind: FigureKindSchema,
+  provenance: z.enum(["external", "client"]),
+  sourceUrl: z.string().min(1),
+});
 
-export interface VisualStateStep {
-  stepIndex: number;
-  triggerScrollRatio: number; // 0.0 to 1.0 within scene
-  action: string;
-  highlightedFigureIds: string[];
-  visualDataPatch: Record<string, unknown>;
-  caption?: string;
-}
+export const TimelinePointSchema = z.object({
+  period: z.string().min(1),
+  value: z.number().finite(),
+  displayValue: z.string().min(1),
+  figureKind: FigureKindSchema,
+  sourceUrl: z.string().min(1),
+});
 
-export interface VisualSpec {
-  visualType: VisualType;
-  initialData: Record<string, unknown>;
-  scrollSteps: VisualStateStep[];
-  accessibleDescription: string;
-}
+export const DisagreementPositionSchema = z.object({
+  stance: z.string().min(1),
+  summary: z.string().min(1),
+  figureSummary: z.string().optional(),
+  sourceUrl: z.string().min(1),
+  sourceTitle: z.string().optional(),
+});
 
-export interface SceneDefinition {
-  id: string;
-  sceneNumber: number;
-  title: string;
-  sceneType: SceneType;
-  narrationParagraphs: string[];
-  keyTakeaway: string;
-  boundFigureIds: string[];
-  boundSourceUrls: string[];
-  visualSpec: VisualSpec;
-  nuanceFlags: {
-    containsProjections: boolean;
-    containsSingleSource: boolean;
-    containsClientData: boolean;
-    containsDisagreement: boolean;
-  };
-}
+export const VisualBlockSchema = z.discriminatedUnion("kind", [
+  z.object({
+    kind: z.literal("metric_grid"),
+    title: z.string().min(1),
+    metrics: z.array(MetricGridItemSchema).min(1),
+  }),
+  z.object({
+    kind: z.literal("bar_comparison"),
+    title: z.string().min(1),
+    unit: z.string().min(1),
+    items: z.array(BarComparisonItemSchema).min(1),
+  }),
+  z.object({
+    kind: z.literal("timeline_evolution"),
+    title: z.string().min(1),
+    unit: z.string().min(1),
+    points: z.array(TimelinePointSchema).min(1),
+  }),
+  z.object({
+    kind: z.literal("disagreement_split"),
+    title: z.string().min(1),
+    topic: z.string().min(1),
+    positionA: DisagreementPositionSchema,
+    positionB: DisagreementPositionSchema,
+  }),
+]);
 
-export interface Storyboard {
-  title: string;
-  subtitle: string;
-  question: string;
-  targetAudience: string;
-  narrativeArcSummary: string;
-  scenes: SceneDefinition[];
-  allCitations: SourceReference[];
-  estimatedReadMinutes: number;
-}
+export type VisualBlock = z.infer<typeof VisualBlockSchema>;
+
+export const SceneSchema = z.object({
+  id: z.string().min(1),
+  title: z.string().min(1),
+  paragraphs: z.array(AnswerParagraphSchema).min(1),
+  takeaway: z.string().min(1),
+  visualBlock: VisualBlockSchema,
+});
+
+export type Scene = z.infer<typeof SceneSchema>;
+
+export const NarrativeSchema = z.object({
+  title: z.string().min(1),
+  subtitle: z.string().optional(),
+  thesis: z.string().min(1),
+  executiveConclusion: z.string().min(1),
+  targetAudience: z.string().optional(),
+});
+
+export type Narrative = z.infer<typeof NarrativeSchema>;
+
+export const StoryboardSchema = z.object({
+  narrative: NarrativeSchema,
+  scenes: z.array(SceneSchema).min(1),
+});
+
+export type Storyboard = z.infer<typeof StoryboardSchema>;
 
 export interface StorytellingAgent {
   createStoryboard(

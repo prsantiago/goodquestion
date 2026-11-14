@@ -1,6 +1,8 @@
 import { z } from "zod";
 import { ResearchPlanSchema } from "./plan.js";
 
+export const CLIENT_SOURCE_URL = "client:submission" as const;
+
 export const EvidenceCategorySchema = z.enum([
   "measurement",
   "projection",

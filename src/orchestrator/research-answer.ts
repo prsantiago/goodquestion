@@ -7,6 +7,7 @@ import type {
 import type { ModelAdapter } from "../domain/model.js";
 import type { ResearchPlan } from "../domain/plan.js";
 import type { SearchTool } from "../domain/search.js";
+import type { Storyboard } from "../domain/storyboard.js";
 import { parseSubmission } from "./submission-parser.js";
 import {
   buildPlanningPrompt,
@@ -19,6 +20,7 @@ import {
   verifySources,
   type VerifiedSynthesisResult,
 } from "./source-verification.js";
+import { generateStoryboard } from "./storytelling.js";
 
 export interface ConsultedSourceDocument {
   url: string;
@@ -33,6 +35,7 @@ export interface ResearchTrace {
   plan?: ResearchPlan;
   sources?: SourceReference[];
   verification?: SourceVerification;
+  storyboard?: Storyboard;
 }
 
 export interface ResearchAnswer {
@@ -42,32 +45,25 @@ export interface ResearchAnswer {
   documents: ConsultedSourceDocument[];
   evidence: EvidenceBase;
   grounding: SourceVerification;
-  narrative?: {
-    title: string;
-    subtitle?: string;
-    thesis?: string;
-    sections: Array<{
-      id: string;
-      heading: string;
-      paragraphs: Array<{ text: string; claimIds: string[] }>;
-      takeaway: string;
-    }>;
-  };
+  storyboard?: Storyboard;
 }
 
 export interface ResearchAnswerPipelineOptions {
   model: ModelAdapter;
   planningModel?: ModelAdapter;
+  storytellingModel?: ModelAdapter;
   search: SearchTool;
 }
 
 export class ResearchAnswerPipeline {
   private readonly planningModel: ModelAdapter;
   private readonly researchModel: ModelAdapter;
+  private readonly storytellingModel: ModelAdapter;
 
   constructor(private readonly options: ResearchAnswerPipelineOptions) {
     this.researchModel = options.model;
     this.planningModel = options.planningModel ?? options.model;
+    this.storytellingModel = options.storytellingModel ?? options.model;
   }
 
   async run(
@@ -136,6 +132,14 @@ export class ResearchAnswerPipeline {
       },
     };
 
+    onStage?.("storytelling");
+    const storyboard = await generateStoryboard(
+      evidence,
+      brief,
+      this.storytellingModel,
+    );
+    onTrace?.({ storyboard });
+
     const documents: ConsultedSourceDocument[] = sources.map((s) => ({
       url: s.url,
       title: s.title,
@@ -150,6 +154,7 @@ export class ResearchAnswerPipeline {
       documents,
       evidence,
       grounding: verified.verification,
+      storyboard,
     };
   }
 
