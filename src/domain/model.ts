@@ -1,3 +1,5 @@
+import type { z } from "zod";
+
 export interface ModelMessage {
   role: "system" | "user" | "assistant";
   content: string;
@@ -13,20 +15,16 @@ export interface ModelGenerateOptions {
 export interface ModelStructuredOptions<
   T = unknown,
 > extends ModelGenerateOptions {
-  schema?: Record<string, unknown>;
+  schema?: z.ZodType<T>;
   schemaName?: string;
+  schemaDescription?: string;
   /** Reject unusable structured output before the adapter accepts a model attempt. */
   validate?: (output: T) => void;
 }
 
 export interface ModelAdapter {
-  generateText(
-    prompt: string | ModelMessage[],
-    options?: ModelGenerateOptions,
-  ): Promise<string>;
-
   generateStructured<T>(
     prompt: string | ModelMessage[],
-    options?: ModelStructuredOptions<T>,
+    options: ModelStructuredOptions<T>,
   ): Promise<T>;
 }

@@ -7,9 +7,7 @@ const MAX_STANDARD_LINES = 400;
 // Legacy files that currently exceed the standard budget.
 // These are grandfathered with strict ceilings: they must not grow further,
 // and should ratchet downward as deepening refactors land.
-const LEGACY_CEILINGS = {
-  'src/orchestrator/research-answer.ts': 1600,
-};
+const LEGACY_CEILINGS = {};
 
 function collectSourceFiles(dir, fileList = []) {
   const entries = fs.readdirSync(dir, { withFileTypes: true });
