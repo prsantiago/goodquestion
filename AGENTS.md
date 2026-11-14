@@ -2,7 +2,7 @@
 
 ### Issue tracker
 
-Issues and specs live as local Markdown files under `.scratch/<feature-slug>/`.
+Issues and specs live as GitHub issues (`prsantiago/goodquestion`, via `gh` CLI).
 Before creating, fetching, or updating tickets, read `docs/agents/issue-tracker.md`.
 
 ### Triage labels
