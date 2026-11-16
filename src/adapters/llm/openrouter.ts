@@ -7,9 +7,9 @@ import type {
   ModelStructuredOptions,
 } from "../../domain/model.js";
 
-export const AUTHORIZED_MODELS = [
-  "inclusionai/ling-3.1-flash",
-  "stealth/space-bunny-alpha",
+export const DEFAULT_MODELS = [
+  "inclusionai/ling-3.2-flash:free",
+  "nvidia/nemotron-3.5-super-vl:free",
 ] as const;
 
 export interface ModelMetric {
@@ -71,15 +71,9 @@ export class OpenRouterModel implements ModelAdapter {
   constructor(private readonly options: OpenRouterOptions) {
     if (!options.apiKey.trim())
       throw new Error("OPENROUTER_API_KEY is required");
-    this.models = options.models ?? [...AUTHORIZED_MODELS];
-    if (
-      !this.models.length ||
-      this.models.some(
-        (m) =>
-          !AUTHORIZED_MODELS.includes(m as (typeof AUTHORIZED_MODELS)[number]),
-      )
-    ) {
-      throw new Error("Only user-authorized models may be configured");
+    this.models = options.models ?? [...DEFAULT_MODELS];
+    if (!this.models.length) {
+      throw new Error("At least one model must be configured");
     }
   }
 
@@ -204,6 +198,6 @@ export class OpenRouterModel implements ModelAdapter {
       }
     }
 
-    throw new Error(`All authorized models failed: ${errors.join(" | ")}`);
+    throw new Error(`All configured models failed: ${errors.join(" | ")}`);
   }
 }

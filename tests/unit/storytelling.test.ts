@@ -1,5 +1,8 @@
 import { describe, it, expect } from "vitest";
-import { OpenRouterModel } from "../../src/adapters/llm/openrouter.js";
+import {
+  OpenRouterModel,
+  DEFAULT_MODELS,
+} from "../../src/adapters/llm/openrouter.js";
 import type { Submission } from "../../src/domain/brief.js";
 import type { EvidenceBase } from "../../src/domain/evidence.js";
 import { generateStoryboard } from "../../src/orchestrator/storytelling.js";
@@ -229,10 +232,7 @@ describe("Storytelling orchestrator", () => {
       model,
     );
 
-    expect(modelsTried).toEqual([
-      "inclusionai/ling-3.1-flash",
-      "stealth/space-bunny-alpha",
-    ]);
+    expect(modelsTried).toEqual([...DEFAULT_MODELS]);
     expect(storyboard.scenes[0].paragraphs[0].claimIds).toEqual(["c1"]);
   });
 });

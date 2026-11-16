@@ -1,6 +1,9 @@
 import { describe, it, expect, vi } from "vitest";
 import { z } from "zod";
-import { OpenRouterModel } from "../../src/adapters/llm/openrouter.js";
+import {
+  OpenRouterModel,
+  DEFAULT_MODELS,
+} from "../../src/adapters/llm/openrouter.js";
 import { ExaResearchTool } from "../../src/adapters/search/exa.js";
 
 describe("Servicios reales de investigación", () => {
@@ -27,17 +30,14 @@ describe("Servicios reales de investigación", () => {
       },
     });
     expect(answer).toEqual({ answer: 42 });
-    expect(called).toEqual([
-      "inclusionai/ling-3.1-flash",
-      "stealth/space-bunny-alpha",
-    ]);
+    expect(called).toEqual([...DEFAULT_MODELS]);
     expect(model.metrics[0]).toMatchObject({
-      model: "inclusionai/ling-3.1-flash",
+      model: DEFAULT_MODELS[0],
       status: "failed",
       errorCode: "INVALID_OUTPUT",
     });
     expect(model.metrics[1]).toMatchObject({
-      model: "stealth/space-bunny-alpha",
+      model: DEFAULT_MODELS[1],
       status: "completed",
       inputTokens: 12,
       outputTokens: 8,
@@ -136,7 +136,7 @@ describe("Servicios reales de investigación", () => {
     });
     await expect(
       model.generateStructured("Pregunta", { schema }),
-    ).rejects.toThrow("All authorized models failed");
+    ).rejects.toThrow("All configured models failed");
     expect(model.metrics).toHaveLength(2);
     expect(model.metrics.every((m) => m.status === "failed")).toBe(true);
   });

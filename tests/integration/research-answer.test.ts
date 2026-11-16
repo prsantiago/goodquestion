@@ -4,7 +4,10 @@ import { mkdtemp, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createResearchApp } from "../../src/server/research-app.js";
-import { OpenRouterModel } from "../../src/adapters/llm/openrouter.js";
+import {
+  OpenRouterModel,
+  DEFAULT_MODELS,
+} from "../../src/adapters/llm/openrouter.js";
 import { ExaResearchTool } from "../../src/adapters/search/exa.js";
 
 async function startTestApp(options: {
@@ -385,17 +388,14 @@ describe("createResearchApp: Encargo → Plan → Exa highlights → Síntesis +
     try {
       const { job } = await submitAndWait(app.baseUrl, brief);
       expect(job.status).toBe("completed");
-      expect(synthesisModels).toEqual([
-        "inclusionai/ling-3.1-flash",
-        "stealth/space-bunny-alpha",
-      ]);
+      expect(synthesisModels).toEqual([...DEFAULT_MODELS]);
       const metrics = job.metrics as {
         models: { model: string; status: string; errorCode?: string }[];
       };
       expect(
         metrics.models.some(
           (m) =>
-            m.model === "inclusionai/ling-3.1-flash" &&
+            m.model === DEFAULT_MODELS[0] &&
             m.status === "failed" &&
             m.errorCode === "INVALID_OUTPUT",
         ),
@@ -476,7 +476,7 @@ describe("createResearchApp: Encargo → Plan → Exa highlights → Síntesis +
     try {
       const { jobId, job } = await submitAndWait(app.baseUrl, brief);
       expect(job.status).toBe("failed");
-      expect(String(job.error)).toContain("All authorized models failed");
+      expect(String(job.error)).toContain("All configured models failed");
       const pageRes = await fetch(`${app.baseUrl}/r/${jobId}`);
       expect(pageRes.status).toBe(502);
     } finally {

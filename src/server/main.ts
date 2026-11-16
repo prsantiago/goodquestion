@@ -1,8 +1,5 @@
 import { createResearchApp } from "./research-app.js";
-import {
-  OpenRouterModel,
-  AUTHORIZED_MODELS,
-} from "../adapters/llm/openrouter.js";
+import { OpenRouterModel, DEFAULT_MODELS } from "../adapters/llm/openrouter.js";
 import { ExaResearchTool } from "../adapters/search/exa.js";
 
 export function startServer() {
@@ -11,19 +8,16 @@ export function startServer() {
     if (!value) throw new Error(`${name} is required`);
     return value;
   };
-  const primary =
-    process.env.GOODQUESTION_MODEL?.trim() || AUTHORIZED_MODELS[0];
+  const primary = process.env.GOODQUESTION_MODEL?.trim() || DEFAULT_MODELS[0];
   const fallback = process.env.GOODQUESTION_FALLBACK_MODELS?.split(",")
     .map((m) => m.trim())
-    .filter(Boolean) ?? [AUTHORIZED_MODELS[1]];
+    .filter(Boolean) ?? [DEFAULT_MODELS[1]];
   const models = [primary, ...fallback];
   const apiKey = key("OPENROUTER_API_KEY");
   const exaKey = key("EXA_API_KEY");
   const stageModels = (stage: "planning" | "research" | "storytelling") => {
     const override =
-      process.env.NODE_ENV === "production"
-        ? process.env[`GOODQUESTION_${stage.toUpperCase()}_MODEL`]?.trim()
-        : undefined;
+      process.env[`GOODQUESTION_${stage.toUpperCase()}_MODEL`]?.trim();
     return override
       ? [override, ...fallback.filter((m) => m !== override)]
       : models;
