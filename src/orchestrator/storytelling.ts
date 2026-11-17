@@ -7,17 +7,26 @@ import {
   type VisualBlock,
 } from "../domain/storyboard.js";
 import { buildStorytellingPrompt } from "./prompts.js";
+import { resolveSourceUrl } from "./source-verification.js";
 
-function collectVisualBlockSourceUrls(block: VisualBlock): string[] {
+function rewriteVisualBlockUrls(
+  block: VisualBlock,
+  rewrite: (url: string) => string,
+): void {
   switch (block.kind) {
     case "metric_grid":
-      return block.metrics.map((m) => m.sourceUrl);
+      for (const m of block.metrics) m.sourceUrl = rewrite(m.sourceUrl);
+      break;
     case "bar_comparison":
-      return block.items.map((item) => item.sourceUrl);
+      for (const item of block.items) item.sourceUrl = rewrite(item.sourceUrl);
+      break;
     case "timeline_evolution":
-      return block.points.map((p) => p.sourceUrl);
+      for (const p of block.points) p.sourceUrl = rewrite(p.sourceUrl);
+      break;
     case "disagreement_split":
-      return [block.positionA.sourceUrl, block.positionB.sourceUrl];
+      block.positionA.sourceUrl = rewrite(block.positionA.sourceUrl);
+      block.positionB.sourceUrl = rewrite(block.positionB.sourceUrl);
+      break;
   }
 }
 
@@ -26,7 +35,20 @@ export function validateStoryboardGrounding(
   evidence: EvidenceBase,
   submission?: Submission,
 ): void {
-  const validClaimIds = new Set(evidence.claims.map((c) => c.id));
+  const normalizeClaimKey = (id: string) =>
+    id
+      .trim()
+      .replace(/^\[|\]$/g, "")
+      .toLowerCase();
+  const claimIdMap = new Map<string, string>();
+  for (const c of evidence.claims) {
+    claimIdMap.set(normalizeClaimKey(c.id), c.id);
+    for (const f of c.figures) {
+      if (!claimIdMap.has(normalizeClaimKey(f.id))) {
+        claimIdMap.set(normalizeClaimKey(f.id), c.id);
+      }
+    }
+  }
   const validSourceUrls = new Set(evidence.sources.map((s) => s.url));
   const hasClientEvidence =
     (submission?.clientEvidence.length ?? 0) > 0 ||
@@ -42,22 +64,46 @@ export function validateStoryboardGrounding(
   const errors: string[] = [];
   for (const scene of storyboard.scenes) {
     for (const paragraph of scene.paragraphs) {
+      const resolvedIds: string[] = [];
       for (const claimId of paragraph.claimIds) {
-        if (!validClaimIds.has(claimId)) {
+        const canonical = claimIdMap.get(normalizeClaimKey(claimId));
+        if (!canonical) {
           errors.push(
             `Scene ${scene.id} references unknown claimId: ${claimId}`,
           );
+        } else {
+          resolvedIds.push(canonical);
         }
+      }
+      if (resolvedIds.length === paragraph.claimIds.length) {
+        paragraph.claimIds = [...new Set(resolvedIds)];
       }
     }
 
-    for (const sourceUrl of collectVisualBlockSourceUrls(scene.visualBlock)) {
-      if (!validSourceUrls.has(sourceUrl)) {
-        errors.push(
-          `Scene ${scene.id} VisualBlock references unknown sourceUrl: ${sourceUrl}`,
-        );
+    const sceneClaimIds = new Set(scene.paragraphs.flatMap((p) => p.claimIds));
+    const fallbackSceneUrl =
+      evidence.claims
+        .find((c) => sceneClaimIds.has(c.id))
+        ?.supportingSourceUrls.find((u) => validSourceUrls.has(u)) ??
+      evidence.sources[0]?.url;
+
+    rewriteVisualBlockUrls(scene.visualBlock, (rawUrl) => {
+      if (
+        !hasClientEvidence &&
+        rawUrl.trim() === CLIENT_SOURCE_URL &&
+        fallbackSceneUrl
+      ) {
+        return fallbackSceneUrl;
       }
-    }
+      const resolved = resolveSourceUrl(rawUrl, validSourceUrls);
+      if (!resolved) {
+        errors.push(
+          `Scene ${scene.id} VisualBlock references unknown sourceUrl: ${rawUrl}`,
+        );
+        return rawUrl;
+      }
+      return resolved;
+    });
   }
 
   if (errors.length > 0) {

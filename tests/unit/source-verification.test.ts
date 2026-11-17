@@ -222,4 +222,55 @@ describe("Verificación de Fuentes (SourceVerification) determinista", () => {
     ).toBe(true);
     expect(result.verification.verified).toBe(true);
   });
+
+  it("canonicaliza erratas menores de transcripción en URLs largas reales sin permitir URLs inventadas", () => {
+    const longSources: SourceReference[] = [
+      {
+        url: "https://midus.wisc.edu/wp-content/uploads/2024/04/1989.pdf",
+        title: "MIDUS Study",
+        domain: "midus.wisc.edu",
+        accessedAt: new Date("2026-11-14T00:00:00Z"),
+        isPrimarySource: true,
+      },
+    ];
+    const result = verifySources(
+      {
+        title: "Estudio",
+        claims: [
+          {
+            id: "c1",
+            dimensionId: "generacion",
+            statement: "Hallazgo MIDUS.",
+            supportingSourceUrls: [
+              "https://midus.wisc.gov/wp-content/uploads/2024/04/1989.pdf",
+            ],
+            citations: [
+              {
+                sourceUrl:
+                  "https://midus.wisc.gov/wp-content/uploads/2024/04/1989.pdf",
+                quote: "Cita real",
+              },
+            ],
+            figures: [],
+            category: "measurement",
+            confidence: "high",
+          },
+        ],
+        disagreements: [],
+        answer: [{ text: "Respuesta", claimIds: ["c1"] }],
+        clientEvidenceEvaluation: {
+          confirmedPoints: [],
+          contextualizedPoints: [],
+        },
+        unresolvedGaps: [],
+        premiseVerdict: "nuanced",
+        verdictRationale: "OK",
+      },
+      longSources,
+      dimensions,
+    );
+    expect(result.claims[0].supportingSourceUrls).toEqual([
+      "https://midus.wisc.edu/wp-content/uploads/2024/04/1989.pdf",
+    ]);
+  });
 });

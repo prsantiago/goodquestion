@@ -8,6 +8,7 @@ export interface ModelMessage {
 export interface ModelGenerateOptions {
   temperature?: number;
   maxTokens?: number;
+  timeoutMs?: number;
   systemPrompt?: string;
   stopSequences?: string[];
 }

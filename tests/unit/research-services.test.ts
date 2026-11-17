@@ -215,4 +215,81 @@ describe("Servicios reales de investigación", () => {
       status: "failed",
     });
   });
+
+  it("usa mode json, limita reasoning max_tokens (1024 en low) y clasifica AI_NoObjectGeneratedError como INVALID_OUTPUT", async () => {
+    const schema = z.object({ ok: z.boolean() });
+    const capturedBodies: Record<string, unknown>[] = [];
+    const request = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementation(async (_url, init) => {
+        capturedBodies.push(
+          JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>,
+        );
+        return new Response(
+          JSON.stringify({
+            id: "completion-reasoning-test",
+            object: "chat.completion",
+            created: 1,
+            model: "inclusionai/ling-3.2-flash:free",
+            choices: [
+              {
+                index: 0,
+                message: { role: "assistant", content: '{"ok":true}' },
+                finish_reason: "stop",
+              },
+            ],
+            usage: {
+              prompt_tokens: 10,
+              completion_tokens: 5,
+              total_tokens: 15,
+            },
+          }),
+          { headers: { "content-type": "application/json" } },
+        );
+      });
+    try {
+      const defaultModel = new OpenRouterModel({
+        apiKey: "test",
+        models: ["inclusionai/ling-3.2-flash:free"],
+      });
+      await defaultModel.generateStructured("Pregunta", { schema });
+      expect(capturedBodies[0]?.reasoning).toEqual({ max_tokens: 2048 });
+      expect(capturedBodies[0]?.temperature).toBe(0.2);
+      expect(capturedBodies[0]?.response_format).toMatchObject({
+        type: "json_schema",
+      });
+      expect(Number(capturedBodies[0]?.max_tokens)).toBeGreaterThanOrEqual(
+        16384,
+      );
+
+      const noReasoningModel = new OpenRouterModel({
+        apiKey: "test",
+        models: ["inclusionai/ling-3.2-flash:free"],
+        reasoningEffort: "none",
+      });
+      await noReasoningModel.generateStructured("Pregunta", { schema });
+      expect(capturedBodies[1]?.reasoning).toEqual({
+        enabled: false,
+        effort: "none",
+      });
+    } finally {
+      request.mockRestore();
+    }
+
+    const parseErrorModel = new OpenRouterModel({
+      apiKey: "test",
+      models: ["inclusionai/ling-3.2-flash:free"],
+      generateObjectFn: async () => {
+        const err = new Error(
+          "No object generated: could not parse the response.",
+        );
+        err.name = "AI_NoObjectGeneratedError";
+        throw err;
+      },
+    });
+    await expect(
+      parseErrorModel.generateStructured("Pregunta", { schema }),
+    ).rejects.toThrow();
+    expect(parseErrorModel.metrics[0]?.errorCode).toBe("INVALID_OUTPUT");
+  });
 });

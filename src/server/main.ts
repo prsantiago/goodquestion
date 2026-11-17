@@ -1,5 +1,9 @@
 import { createResearchApp } from "./research-app.js";
-import { OpenRouterModel, DEFAULT_MODELS } from "../adapters/llm/openrouter.js";
+import {
+  OpenRouterModel,
+  DEFAULT_MODELS,
+  parseReasoningEffort,
+} from "../adapters/llm/openrouter.js";
 import { ExaResearchTool } from "../adapters/search/exa.js";
 
 export function startServer() {
@@ -22,23 +26,29 @@ export function startServer() {
       ? [override, ...fallback.filter((m) => m !== override)]
       : models;
   };
+  const reasoningEffort = parseReasoningEffort(
+    process.env.GOODQUESTION_REASONING_EFFORT,
+  );
   const model = () =>
     new OpenRouterModel({
       apiKey,
       models: stageModels("research"),
       stage: "research",
+      reasoningEffort,
     });
   const planningModel = () =>
     new OpenRouterModel({
       apiKey,
       models: stageModels("planning"),
       stage: "planning",
+      reasoningEffort,
     });
   const storytellingModel = () =>
     new OpenRouterModel({
       apiKey,
       models: stageModels("storytelling"),
       stage: "storytelling",
+      reasoningEffort,
     });
   model();
   planningModel();

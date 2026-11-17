@@ -82,7 +82,7 @@ export function buildPlanningPrompt(submission: Submission): string {
 
   return [
     "# PLANIFICACIÓN DE INVESTIGACIÓN",
-    "Analiza el encargo del usuario, cuestiona la premisa si procede y define dimensiones ortogonales con directivas de búsqueda web.",
+    "Analiza el encargo del usuario, cuestiona la premisa si procede y define entre 3 y 5 dimensiones ortogonales con 1 directiva de búsqueda web por dimensión (máximo 5 directivas en total).",
     "",
     `Pregunta principal: ${submission.primaryQuestion}`,
     submission.targetAudience
@@ -136,9 +136,13 @@ export function buildSynthesisPrompt(
 
   return [
     "# SÍNTESIS Y VERIFICACIÓN DE EVIDENCIA EN UN PASO",
-    "Sintetiza la evidencia en español usando ÚNICAMENTE las URLs reales de las fuentes consultadas o 'client:submission' para datos propios del cliente.",
+    clientItems.length
+      ? "Sintetiza la evidencia en español (entre 5 y 10 afirmaciones clave, con IDs secuenciales 'c1', 'c2', 'c3', ...) usando ÚNICAMENTE las URLs exactas de las fuentes consultadas (copiar carácter por carácter) o 'client:submission' para datos propios del cliente."
+      : "Sintetiza la evidencia en español (entre 5 y 10 afirmaciones clave, con IDs secuenciales 'c1', 'c2', 'c3', ...) usando ÚNICAMENTE las URLs exactas de las fuentes consultadas (copiar carácter por carácter). No uses 'client:submission'.",
+    "Extrae siempre en 'figures' las cifras, porcentajes, tamaños muestrales o plazos presentes en los fragmentos de las fuentes.",
+    "En 'answer', cada párrafo debe referenciar únicamente 'claimIds' que hayas definido en el array 'claims'.",
     "Clasifica cada cifra explícitamente como 'measurement' (medición observada) o 'projection' (proyección futura).",
-    "Documenta desacuerdos reales entre fuentes y lagunas pendientes.",
+    "Incluye en 'disagreements' solo desacuerdos reales entre fuentes consultadas con URLs válidas (si no hay desacuerdos reales, devuelve []).",
     "",
     `Pregunta central: ${plan.coreQuestion}`,
     `Dimensiones:\n${dimensionsBlock}`,
@@ -182,11 +186,21 @@ export function buildStorytellingPrompt(
     .map((s) => `- ${s.title} (${s.url})`)
     .join("\n");
 
+  const hasClientEvidence =
+    Boolean(submission?.clientEvidence.length) ||
+    evidence.claims.some(
+      (c) =>
+        c.isClientProvided ||
+        c.supportingSourceUrls.includes(CLIENT_SOURCE_URL),
+    );
+
   return [
     "# STORYTELLING Y STORYBOARD POR ESCENAS",
     "Transforma la evidencia verificada en una Narrativa y un Storyboard de Escenas en español orientados a la audiencia.",
     "Cada párrafo debe citar únicamente claimIds existentes en la evidencia.",
-    "Cada Escena debe elegir un VisualBlock (metric_grid, bar_comparison, timeline_evolution, disagreement_split) con sourceUrl reales de las fuentes o 'client:submission' si es dato del cliente.",
+    hasClientEvidence
+      ? "Cada Escena debe elegir un VisualBlock (metric_grid, bar_comparison, timeline_evolution, disagreement_split) con sourceUrl reales de las fuentes o 'client:submission' si es dato del cliente."
+      : "Cada Escena debe elegir un VisualBlock (metric_grid, bar_comparison, timeline_evolution, disagreement_split) usando ÚNICAMENTE las URLs exactas listadas en 'Fuentes válidas' (NUNCA uses 'client:submission').",
     "Distingue siempre 'measurement' vs 'projection', marca isSingleSource y conserva unidades explícitas.",
     "",
     `Título sugerido: ${evidence.title}`,

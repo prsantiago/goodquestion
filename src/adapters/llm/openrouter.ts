@@ -34,10 +34,22 @@ export interface GeneratedObjectCompletion<T> {
 
 class InvalidModelOutput extends Error {}
 
+export const REASONING_EFFORTS = [
+  "none",
+  "minimal",
+  "low",
+  "medium",
+  "high",
+  "xhigh",
+] as const;
+
+export type ReasoningEffort = (typeof REASONING_EFFORTS)[number];
+
 export interface OpenRouterOptions {
   apiKey: string;
   models?: string[];
   stage?: string;
+  reasoningEffort?: ReasoningEffort;
   generateObjectFn?: <T>(params: {
     model: string;
     messages: ModelMessage[];
@@ -46,20 +58,41 @@ export interface OpenRouterOptions {
   }) => Promise<GeneratedObjectCompletion<T>>;
 }
 
+export function parseReasoningEffort(raw?: string): ReasoningEffort {
+  const normalized = raw?.trim().toLowerCase();
+  if (normalized && REASONING_EFFORTS.includes(normalized as ReasoningEffort)) {
+    return normalized as ReasoningEffort;
+  }
+  return "low";
+}
+
+const REASONING_MAX_TOKENS: Record<Exclude<ReasoningEffort, "none">, number> = {
+  minimal: 1024,
+  low: 2048,
+  medium: 4096,
+  high: 6144,
+  xhigh: 8192,
+};
+
 function classifyErrorCode(err: unknown): string {
   if (err instanceof InvalidModelOutput) return "INVALID_OUTPUT";
   const status =
     typeof (err as { statusCode?: unknown })?.statusCode === "number"
       ? (err as { statusCode: number }).statusCode
       : undefined;
-  const message = String((err as { message?: unknown })?.message ?? err);
+  const name = String((err as { name?: unknown })?.name ?? "");
+  const message = `${name} ${String((err as { message?: unknown })?.message ?? err)}`;
   if (status === 429 || /rate limit/i.test(message)) return "RATE_LIMITED";
   if (status === 402 || /afford|credit|quota/i.test(message))
     return "MODEL_UNAVAILABLE";
   if (status === 401 || status === 403 || /api key|unauthorized/i.test(message))
     return "AUTH_ERROR";
   if (/timeout|abort/i.test(message)) return "TIMEOUT";
-  if (/schema|validation|NoObjectGeneratedError|JSON/i.test(message))
+  if (
+    /schema|validation|NoObjectGeneratedError|could not parse|JSON/i.test(
+      message,
+    )
+  )
     return "INVALID_OUTPUT";
   return "MODEL_UNAVAILABLE";
 }
@@ -97,22 +130,51 @@ export class OpenRouterModel implements ModelAdapter {
       headers: { "X-Title": "GoodQuestion" },
     });
 
-    const reasoning =
-      modelId === "inclusionai/ling-3.1-flash"
-        ? { enabled: false, effort: "none" as const }
-        : { effort: "low" as const };
+    const effort =
+      this.options.reasoningEffort ??
+      parseReasoningEffort(process.env.GOODQUESTION_REASONING_EFFORT);
+    const callWithReasoning = async (
+      reasoningConfig:
+        { enabled: false; effort: "none" } | { max_tokens: number },
+      timeoutMs: number,
+    ) =>
+      generateObject({
+        model: openrouter(modelId, {
+          reasoning: reasoningConfig,
+          extraBody: { stop: ["\n\n\n\n", " \n \n \n \n"] },
+        }),
+        schema,
+        schemaName: options.schemaName,
+        schemaDescription: options.schemaDescription,
+        messages: messages.map((m) => ({ role: m.role, content: m.content })),
+        temperature: options.temperature ?? 0.2,
+        frequencyPenalty: 0.1,
+        maxOutputTokens: options.maxTokens ?? 16384,
+        maxRetries: 0,
+        abortSignal: AbortSignal.timeout(timeoutMs),
+      });
 
-    const result = await generateObject({
-      model: openrouter(modelId, { reasoning }),
-      schema,
-      schemaName: options.schemaName,
-      schemaDescription: options.schemaDescription,
-      messages: messages.map((m) => ({ role: m.role, content: m.content })),
-      temperature: options.temperature ?? 0,
-      maxOutputTokens: options.maxTokens ?? 4096,
-      maxRetries: 0,
-      abortSignal: AbortSignal.timeout(240000),
-    });
+    let result;
+    if (effort === "none") {
+      result = await callWithReasoning(
+        { enabled: false, effort: "none" },
+        options.timeoutMs ?? 90_000,
+      );
+    } else {
+      try {
+        result = await callWithReasoning(
+          { max_tokens: REASONING_MAX_TOKENS[effort] },
+          Math.min(options.timeoutMs ?? 45_000, 45_000),
+        );
+      } catch (err) {
+        const code = classifyErrorCode(err);
+        if (code !== "INVALID_OUTPUT" && code !== "TIMEOUT") throw err;
+        result = await callWithReasoning(
+          { enabled: false, effort: "none" },
+          options.timeoutMs ?? 90_000,
+        );
+      }
+    }
 
     const orMeta = result.providerMetadata?.openrouter as
       { usage?: { cost?: number } } | undefined;
