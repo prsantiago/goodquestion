@@ -132,6 +132,18 @@ describe("createResearchApp: Encargo → Plan → Exa highlights → Síntesis +
                 costUsd: 0.001,
               };
             }
+            if (options.schemaName === "StoryReview") {
+              return {
+                object: schema.parse({
+                  passed: true,
+                  observations: [],
+                  repairInstructions: [],
+                }),
+                inputTokens: 15,
+                outputTokens: 15,
+                costUsd: 0.001,
+              };
+            }
             if (options.schemaName === "Storyboard") {
               return {
                 object: schema.parse(
@@ -294,6 +306,18 @@ describe("createResearchApp: Encargo → Plan → Exa highlights → Síntesis +
             if (options.schemaName === "ResearchPlan") {
               return {
                 object: schema.parse(validPlan),
+                inputTokens: 10,
+                outputTokens: 10,
+                costUsd: 0.001,
+              };
+            }
+            if (options.schemaName === "StoryReview") {
+              return {
+                object: schema.parse({
+                  passed: true,
+                  observations: [],
+                  repairInstructions: [],
+                }),
                 inputTokens: 10,
                 outputTokens: 10,
                 costUsd: 0.001,

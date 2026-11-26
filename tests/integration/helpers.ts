@@ -11,6 +11,7 @@ export async function startTestApp(options: {
   model: () => OpenRouterModel;
   planningModel?: () => OpenRouterModel;
   storytellingModel?: () => OpenRouterModel;
+  reviewModel?: () => OpenRouterModel;
   tools: () => ExaResearchTool;
   prefix?: string;
 }) {
@@ -21,6 +22,7 @@ export async function startTestApp(options: {
     model: options.model,
     planningModel: options.planningModel,
     storytellingModel: options.storytellingModel,
+    reviewModel: options.reviewModel,
     tools: options.tools,
     evidenceDir,
   });

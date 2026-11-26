@@ -4,6 +4,7 @@ export * from "./domain/plan.js";
 export * from "./domain/search.js";
 export * from "./domain/evidence.js";
 export * from "./domain/storyboard.js";
+export * from "./domain/story-review.js";
 export * from "./domain/model.js";
 export * from "./domain/artifact.js";
 

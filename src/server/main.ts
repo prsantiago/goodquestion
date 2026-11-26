@@ -19,7 +19,9 @@ export function startServer() {
   const models = [primary, ...fallback];
   const apiKey = key("OPENROUTER_API_KEY");
   const exaKey = key("EXA_API_KEY");
-  const stageModels = (stage: "planning" | "research" | "storytelling") => {
+  const stageModels = (
+    stage: "planning" | "research" | "storytelling" | "review",
+  ) => {
     const override =
       process.env[`GOODQUESTION_${stage.toUpperCase()}_MODEL`]?.trim();
     return override
@@ -50,13 +52,22 @@ export function startServer() {
       stage: "storytelling",
       reasoningEffort,
     });
+  const reviewModel = () =>
+    new OpenRouterModel({
+      apiKey,
+      models: stageModels("review"),
+      stage: "review",
+      reasoningEffort,
+    });
   model();
   planningModel();
   storytellingModel();
+  reviewModel();
   const server = createResearchApp({
     model,
     planningModel,
     storytellingModel,
+    reviewModel,
     tools: () => new ExaResearchTool({ apiKey: exaKey }),
     evidenceDir: process.env.GOODQUESTION_EVIDENCE_DIR ?? "data/research",
     clientPath: "dist/web/client.js",

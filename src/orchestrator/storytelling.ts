@@ -2,7 +2,7 @@ import type { Submission } from "../domain/brief.js";
 import { CLIENT_SOURCE_URL, type EvidenceBase } from "../domain/evidence.js";
 import type { ModelAdapter } from "../domain/model.js";
 import {
-  StoryboardSchema,
+  DraftStoryboardSchema,
   type Storyboard,
   type VisualBlock,
 } from "../domain/storyboard.js";
@@ -97,16 +97,18 @@ export function validateStoryboardGrounding(
       }
     }
 
-    rewriteVisualBlockUrls(scene.visual, (rawUrl) => {
-      const resolved = resolveSourceUrl(rawUrl, validSourceUrls);
-      if (!resolved) {
-        errors.push(
-          `Scene ${scene.id} visual references unknown sourceUrl: ${rawUrl}`,
-        );
-        return rawUrl;
-      }
-      return resolved;
-    });
+    if (scene.visual) {
+      rewriteVisualBlockUrls(scene.visual, (rawUrl) => {
+        const resolved = resolveSourceUrl(rawUrl, validSourceUrls);
+        if (!resolved) {
+          errors.push(
+            `Scene ${scene.id} visual references unknown sourceUrl: ${rawUrl}`,
+          );
+          return rawUrl;
+        }
+        return resolved;
+      });
+    }
   }
 
   if (errors.length > 0) {
@@ -121,11 +123,12 @@ export async function generateStoryboard(
   evidence: EvidenceBase,
   submission: Submission | undefined,
   model: ModelAdapter,
+  repairInstructions?: string[],
 ): Promise<Storyboard> {
   return model.generateStructured(
-    buildStorytellingPrompt(evidence, submission),
+    buildStorytellingPrompt(evidence, submission, repairInstructions),
     {
-      schema: StoryboardSchema,
+      schema: DraftStoryboardSchema,
       schemaName: "Storyboard",
       validate: (draft) =>
         validateStoryboardGrounding(draft, evidence, submission),

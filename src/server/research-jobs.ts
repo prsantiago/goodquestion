@@ -33,6 +33,7 @@ export interface ResearchJobOptions {
   model: () => OpenRouterModel;
   planningModel?: () => OpenRouterModel;
   storytellingModel?: () => OpenRouterModel;
+  reviewModel?: () => OpenRouterModel;
   tools: () => ExaResearchTool;
   evidenceDir: string;
 }
@@ -40,6 +41,7 @@ interface JobPipelineDeps {
   model: OpenRouterModel;
   planningModel: OpenRouterModel;
   storytellingModel: OpenRouterModel;
+  reviewModel: OpenRouterModel;
   search: ExaResearchTool;
 }
 
@@ -51,10 +53,12 @@ export class ResearchJobs {
   submit(text: string): { jobId: string; status: "queued"; storyUrl: string } {
     // Validate live service configuration before accepting the Encargo.
     const model = this.options.model();
+    const storytellingModel = this.options.storytellingModel?.() ?? model;
     const deps: JobPipelineDeps = {
       model,
       planningModel: this.options.planningModel?.() ?? model,
-      storytellingModel: this.options.storytellingModel?.() ?? model,
+      storytellingModel,
+      reviewModel: this.options.reviewModel?.() ?? storytellingModel,
       search: this.options.tools(),
     };
     const jobId = randomBytes(24).toString("hex");
@@ -122,7 +126,12 @@ export class ResearchJobs {
       );
     }
     const models = [
-      ...new Set([deps.model, deps.planningModel, deps.storytellingModel]),
+      ...new Set([
+        deps.model,
+        deps.planningModel,
+        deps.storytellingModel,
+        deps.reviewModel,
+      ]),
     ].flatMap((m) => m.metrics);
     const entries = [...models, ...deps.search.metrics];
     job.metrics = {

@@ -161,6 +161,7 @@ export function buildSynthesisPrompt(
 export function buildStorytellingPrompt(
   evidence: EvidenceBase,
   submission?: Submission,
+  repairInstructions?: string[],
 ): string {
   const claimsBlock = evidence.claims
     .slice(0, 30)
@@ -217,6 +218,12 @@ export function buildStorytellingPrompt(
     `\nFuentes válidas:\n${sourcesBlock || "Ninguna"}`,
     clientAvailable
       ? `\nFuente válida para datos propios del cliente: ${CLIENT_SOURCE_URL}`
+      : "",
+    repairInstructions?.length
+      ? `\n# INSTRUCCIONES DE REPARACIÓN (STORY REVIEW)\nCorrige obligatoriamente los siguientes defectos detectados en la revisión previa:\n${repairInstructions
+          .slice(0, 15)
+          .map((item) => `- ${item.slice(0, 500)}`)
+          .join("\n")}`
       : "",
   ]
     .filter(Boolean)

@@ -14,6 +14,7 @@ const STAGE_LABELS: Record<PipelineStage, string> = {
   researching: "Buscando y leyendo fuentes…",
   synthesizing: "Contrastando la evidencia…",
   storytelling: "Elaborando la narrativa y el storyboard…",
+  reviewing: "Revisando la historia y sus fuentes…",
   saving: "Guardando la historia visual…",
   completed: "Investigación completada.",
   failed: "La investigación falló.",

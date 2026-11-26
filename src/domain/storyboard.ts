@@ -73,10 +73,14 @@ export const SceneSchema = z.object({
   claimIds: z.array(z.string().min(1)).min(1),
   paragraphs: z.array(AnswerParagraphSchema).min(1),
   takeaway: z.string().min(1),
-  visual: VisualBlockSchema,
+  visual: VisualBlockSchema.optional(),
 });
 
 export type Scene = z.infer<typeof SceneSchema>;
+
+export const DraftSceneSchema = SceneSchema.extend({
+  visual: VisualBlockSchema,
+});
 
 export const NarrativeSchema = z.object({
   title: z.string().min(1),
@@ -92,6 +96,11 @@ export type Narrative = z.infer<typeof NarrativeSchema>;
 export const StoryboardSchema = z.object({
   narrative: NarrativeSchema,
   scenes: z.array(SceneSchema).min(1),
+});
+
+export const DraftStoryboardSchema = z.object({
+  narrative: NarrativeSchema,
+  scenes: z.array(DraftSceneSchema).min(1),
 });
 
 export type Storyboard = z.infer<typeof StoryboardSchema>;

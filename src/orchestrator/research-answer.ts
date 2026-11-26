@@ -8,6 +8,7 @@ import type { ModelAdapter } from "../domain/model.js";
 import type { ResearchPlan } from "../domain/plan.js";
 import type { SearchTool } from "../domain/search.js";
 import type { Storyboard } from "../domain/storyboard.js";
+import type { StoryReview } from "../domain/story-review.js";
 import { parseSubmission } from "./submission-parser.js";
 import {
   buildPlanningPrompt,
@@ -21,9 +22,10 @@ import {
   type VerifiedSynthesisResult,
 } from "./source-verification.js";
 import { generateStoryboard } from "./storytelling.js";
+import { reviewStory } from "./story-review.js";
 
 export type ActivePipelineStage =
-  "planning" | "researching" | "synthesizing" | "storytelling";
+  "planning" | "researching" | "synthesizing" | "storytelling" | "reviewing";
 
 export type PipelineStage =
   "queued" | ActivePipelineStage | "saving" | "completed" | "failed";
@@ -42,6 +44,7 @@ export interface ResearchTrace {
   sources?: SourceReference[];
   verification?: SourceVerification;
   storyboard?: Storyboard;
+  storyReview?: StoryReview;
 }
 
 export interface ResearchAnswer {
@@ -52,12 +55,14 @@ export interface ResearchAnswer {
   evidence: EvidenceBase;
   grounding: SourceVerification;
   storyboard?: Storyboard;
+  storyReview?: StoryReview;
 }
 
 export interface ResearchAnswerPipelineOptions {
   model: ModelAdapter;
   planningModel?: ModelAdapter;
   storytellingModel?: ModelAdapter;
+  reviewModel?: ModelAdapter;
   search: SearchTool;
 }
 
@@ -65,11 +70,13 @@ export class ResearchAnswerPipeline {
   private readonly planningModel: ModelAdapter;
   private readonly researchModel: ModelAdapter;
   private readonly storytellingModel: ModelAdapter;
+  private readonly reviewModel: ModelAdapter;
 
   constructor(private readonly options: ResearchAnswerPipelineOptions) {
     this.researchModel = options.model;
     this.planningModel = options.planningModel ?? options.model;
     this.storytellingModel = options.storytellingModel ?? options.model;
+    this.reviewModel = options.reviewModel ?? this.storytellingModel;
   }
 
   async run(
@@ -144,12 +151,22 @@ export class ResearchAnswerPipeline {
     };
 
     onStage?.("storytelling");
-    const storyboard = await generateStoryboard(
+    const draftStoryboard = await generateStoryboard(
       evidence,
       brief,
       this.storytellingModel,
     );
-    onTrace?.({ storyboard });
+    onTrace?.({ storyboard: draftStoryboard });
+
+    onStage?.("reviewing");
+    const reviewed = await reviewStory(draftStoryboard, evidence, brief, {
+      reviewModel: this.reviewModel,
+      storytellingModel: this.storytellingModel,
+    });
+    onTrace?.({
+      storyboard: reviewed.storyboard,
+      storyReview: reviewed.review,
+    });
 
     const documents: ConsultedSourceDocument[] = sources.map((s) => ({
       url: s.url,
@@ -165,7 +182,8 @@ export class ResearchAnswerPipeline {
       documents,
       evidence,
       grounding: verified.verification,
-      storyboard,
+      storyboard: reviewed.storyboard,
+      storyReview: reviewed.review,
     };
   }
 

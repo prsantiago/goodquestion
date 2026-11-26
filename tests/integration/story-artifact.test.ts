@@ -74,6 +74,18 @@ describe("Historia Visual (BuiltStoryArtifact) por Escenas en /r/:jobId", () => 
                 costUsd: 0.001,
               };
             }
+            if (options.schemaName === "StoryReview") {
+              return {
+                object: schema.parse({
+                  passed: true,
+                  observations: [],
+                  repairInstructions: [],
+                }),
+                inputTokens: 15,
+                outputTokens: 15,
+                costUsd: 0.001,
+              };
+            }
             if (options.schemaName === "EvidenceSynthesis") {
               return {
                 object: schema.parse({
