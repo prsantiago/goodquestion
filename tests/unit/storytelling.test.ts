@@ -5,7 +5,12 @@ import {
 } from "../../src/adapters/llm/openrouter.js";
 import type { Submission } from "../../src/domain/brief.js";
 import type { EvidenceBase } from "../../src/domain/evidence.js";
-import { generateStoryboard } from "../../src/orchestrator/storytelling.js";
+import {
+  generateStoryboard,
+  StorytellingGroundingError,
+  validateStoryboardGrounding,
+} from "../../src/orchestrator/storytelling.js";
+import type { Storyboard } from "../../src/domain/storyboard.js";
 
 const sampleBrief: Submission = {
   id: "sub-1",
@@ -23,6 +28,12 @@ const sampleBrief: Submission = {
   ],
   detectedPremises: [],
   createdAt: new Date("2026-11-14T10:00:00Z"),
+};
+
+const briefWithoutClientEvidence: Submission = {
+  ...sampleBrief,
+  id: "sub-no-client",
+  clientEvidence: [],
 };
 
 const sampleEvidence: EvidenceBase = {
@@ -101,6 +112,7 @@ const sampleEvidence: EvidenceBase = {
   figures: [],
   disagreements: [],
   answer: [{ text: "El consumo fue 42,5 kWh.", claimIds: ["c1"] }],
+  clientEvidence: sampleBrief.clientEvidence,
   clientEvidenceEvaluation: {
     confirmedPoints: [],
     contextualizedPoints: ["18 kWh es dato propio del cliente."],
@@ -108,11 +120,15 @@ const sampleEvidence: EvidenceBase = {
   dimensionsCovered: ["consumo"],
   unresolvedGaps: [],
   coverageSummary: {
-    dimensionsCovered: ["consumo"],
-    unresolvedGaps: [],
     premiseVerdict: "nuanced",
     verdictRationale: "El autoconsumo modera la demanda.",
   },
+};
+
+const evidenceWithoutClient: EvidenceBase = {
+  ...sampleEvidence,
+  clientEvidence: [],
+  clientEvidenceEvaluation: { confirmedPoints: [], contextualizedPoints: [] },
 };
 
 describe("Storytelling orchestrator", () => {
@@ -124,13 +140,16 @@ describe("Storytelling orchestrator", () => {
           narrative: {
             title: "Evolución del consumo eléctrico",
             thesis: "La demanda residencial se modera.",
-            executiveConclusion: "En 2025 el consumo fue 42,5 kWh.",
+            executiveTakeaway: "En 2025 el consumo fue 42,5 kWh.",
+            narrativeArc: "De la medición nacional al impacto del autoconsumo.",
             targetAudience: "comité técnico",
           },
           scenes: [
             {
               id: "scene-1",
               title: "Medición 2025",
+              dimensionIds: ["consumo"],
+              claimIds: ["c1"],
               paragraphs: [
                 {
                   text: "El consumo observado en 2025 fue 42,5 kWh.",
@@ -138,7 +157,7 @@ describe("Storytelling orchestrator", () => {
                 },
               ],
               takeaway: "Cifra observada en fuente única.",
-              visualBlock: {
+              visual: {
                 kind: "metric_grid",
                 title: "Indicadores",
                 metrics: [
@@ -171,7 +190,7 @@ describe("Storytelling orchestrator", () => {
 
     expect(storyboard.narrative.title).toBe("Evolución del consumo eléctrico");
     expect(storyboard.scenes).toHaveLength(1);
-    expect(storyboard.scenes[0].visualBlock.kind).toBe("metric_grid");
+    expect(storyboard.scenes[0].visual.kind).toBe("metric_grid");
   });
 
   it("rechaza claimIds o sourceUrl inventados y activa el fallback del modelo", async () => {
@@ -186,12 +205,15 @@ describe("Storytelling orchestrator", () => {
             narrative: {
               title: "Evolución del consumo",
               thesis: "Tesis",
-              executiveConclusion: "Conclusión",
+              executiveTakeaway: "Conclusión",
+              narrativeArc: "Arco narrativo",
             },
             scenes: [
               {
                 id: "scene-1",
                 title: "Medición",
+                dimensionIds: ["consumo"],
+                claimIds: [bad ? "c-inventado" : "c1"],
                 paragraphs: [
                   {
                     text: "Dato principal.",
@@ -199,7 +221,7 @@ describe("Storytelling orchestrator", () => {
                   },
                 ],
                 takeaway: "Resumen.",
-                visualBlock: {
+                visual: {
                   kind: "metric_grid",
                   title: "Métricas",
                   metrics: [
@@ -234,5 +256,93 @@ describe("Storytelling orchestrator", () => {
 
     expect(modelsTried).toEqual([...DEFAULT_MODELS]);
     expect(storyboard.scenes[0].paragraphs[0].claimIds).toEqual(["c1"]);
+  });
+
+  it("rechaza client:submission en visual sin reescritura silenciosa cuando no hay Evidencia del Cliente", () => {
+    const fabricatedClientStoryboard: Storyboard = {
+      narrative: {
+        title: "Evolución del consumo",
+        thesis: "Tesis",
+        executiveTakeaway: "Conclusión",
+        narrativeArc: "Arco",
+      },
+      scenes: [
+        {
+          id: "scene-1",
+          title: "Medición",
+          dimensionIds: ["consumo"],
+          claimIds: ["c1"],
+          paragraphs: [{ text: "Dato principal.", claimIds: ["c1"] }],
+          takeaway: "Resumen.",
+          visual: {
+            kind: "metric_grid",
+            title: "Métricas",
+            metrics: [
+              {
+                label: "Consumo inventado cliente",
+                value: "18",
+                unit: "kWh",
+                period: "2025",
+                figureKind: "measurement",
+                isSingleSource: true,
+                sourceUrl: "client:submission",
+              },
+            ],
+          },
+        },
+      ],
+    };
+
+    expect(() =>
+      validateStoryboardGrounding(
+        fabricatedClientStoryboard,
+        evidenceWithoutClient,
+        briefWithoutClientEvidence,
+      ),
+    ).toThrow(StorytellingGroundingError);
+  });
+
+  it("rechaza dimensionIds desconocidos en Escenas con StorytellingGroundingError", () => {
+    const badDimensionStoryboard: Storyboard = {
+      narrative: {
+        title: "Evolución del consumo",
+        thesis: "Tesis",
+        executiveTakeaway: "Conclusión",
+        narrativeArc: "Arco",
+      },
+      scenes: [
+        {
+          id: "scene-1",
+          title: "Medición",
+          dimensionIds: ["dimension-inexistente"],
+          claimIds: ["c1"],
+          paragraphs: [{ text: "Dato principal.", claimIds: ["c1"] }],
+          takeaway: "Resumen.",
+          visual: {
+            kind: "metric_grid",
+            title: "Métricas",
+            metrics: [
+              {
+                label: "Consumo",
+                value: "42.5",
+                unit: "kWh",
+                period: "2025",
+                figureKind: "measurement",
+                isSingleSource: true,
+                sourceUrl: "https://ree.es/consumo-2025",
+              },
+            ],
+          },
+        },
+      ],
+    };
+
+    expect(() =>
+      validateStoryboardGrounding(
+        badDimensionStoryboard,
+        sampleEvidence,
+        sampleBrief,
+      ),
+    ).toThrow(StorytellingGroundingError);
   });
 });

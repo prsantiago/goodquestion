@@ -7,7 +7,22 @@ import {
   type VisualBlock,
 } from "../domain/storyboard.js";
 import { buildStorytellingPrompt } from "./prompts.js";
-import { resolveSourceUrl } from "./source-verification.js";
+import {
+  buildClaimIdMap,
+  hasClientEvidence,
+  normalizeClaimKey,
+  resolveSourceUrl,
+} from "./source-verification.js";
+
+export class StorytellingGroundingError extends Error {
+  constructor(
+    message: string,
+    readonly issues: string[],
+  ) {
+    super(message);
+    this.name = "StorytellingGroundingError";
+  }
+}
 
 function rewriteVisualBlockUrls(
   block: VisualBlock,
@@ -35,34 +50,36 @@ export function validateStoryboardGrounding(
   evidence: EvidenceBase,
   submission?: Submission,
 ): void {
-  const normalizeClaimKey = (id: string) =>
-    id
-      .trim()
-      .replace(/^\[|\]$/g, "")
-      .toLowerCase();
-  const claimIdMap = new Map<string, string>();
-  for (const c of evidence.claims) {
-    claimIdMap.set(normalizeClaimKey(c.id), c.id);
-    for (const f of c.figures) {
-      if (!claimIdMap.has(normalizeClaimKey(f.id))) {
-        claimIdMap.set(normalizeClaimKey(f.id), c.id);
-      }
-    }
-  }
+  const claimIdMap = buildClaimIdMap(evidence.claims);
+  const validDimensionIds = new Set(evidence.plan.dimensions.map((d) => d.id));
   const validSourceUrls = new Set(evidence.sources.map((s) => s.url));
-  const hasClientEvidence =
-    (submission?.clientEvidence.length ?? 0) > 0 ||
-    evidence.claims.some(
-      (c) =>
-        c.isClientProvided ||
-        c.supportingSourceUrls.includes(CLIENT_SOURCE_URL),
-    );
-  if (hasClientEvidence) {
+  if (hasClientEvidence(submission, evidence)) {
     validSourceUrls.add(CLIENT_SOURCE_URL);
   }
 
   const errors: string[] = [];
   for (const scene of storyboard.scenes) {
+    for (const dimId of scene.dimensionIds) {
+      if (!validDimensionIds.has(dimId)) {
+        errors.push(
+          `Scene ${scene.id} references unknown dimensionId: ${dimId}`,
+        );
+      }
+    }
+
+    const resolvedSceneClaimIds: string[] = [];
+    for (const claimId of scene.claimIds) {
+      const canonical = claimIdMap.get(normalizeClaimKey(claimId));
+      if (!canonical) {
+        errors.push(`Scene ${scene.id} references unknown claimId: ${claimId}`);
+      } else {
+        resolvedSceneClaimIds.push(canonical);
+      }
+    }
+    if (resolvedSceneClaimIds.length === scene.claimIds.length) {
+      scene.claimIds = [...new Set(resolvedSceneClaimIds)];
+    }
+
     for (const paragraph of scene.paragraphs) {
       const resolvedIds: string[] = [];
       for (const claimId of paragraph.claimIds) {
@@ -80,25 +97,11 @@ export function validateStoryboardGrounding(
       }
     }
 
-    const sceneClaimIds = new Set(scene.paragraphs.flatMap((p) => p.claimIds));
-    const fallbackSceneUrl =
-      evidence.claims
-        .find((c) => sceneClaimIds.has(c.id))
-        ?.supportingSourceUrls.find((u) => validSourceUrls.has(u)) ??
-      evidence.sources[0]?.url;
-
-    rewriteVisualBlockUrls(scene.visualBlock, (rawUrl) => {
-      if (
-        !hasClientEvidence &&
-        rawUrl.trim() === CLIENT_SOURCE_URL &&
-        fallbackSceneUrl
-      ) {
-        return fallbackSceneUrl;
-      }
+    rewriteVisualBlockUrls(scene.visual, (rawUrl) => {
       const resolved = resolveSourceUrl(rawUrl, validSourceUrls);
       if (!resolved) {
         errors.push(
-          `Scene ${scene.id} VisualBlock references unknown sourceUrl: ${rawUrl}`,
+          `Scene ${scene.id} visual references unknown sourceUrl: ${rawUrl}`,
         );
         return rawUrl;
       }
@@ -107,8 +110,9 @@ export function validateStoryboardGrounding(
   }
 
   if (errors.length > 0) {
-    throw new Error(
+    throw new StorytellingGroundingError(
       `Storyboard grounding rejected output: ${errors.join("; ")}`,
+      errors,
     );
   }
 }

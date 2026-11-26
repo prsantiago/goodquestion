@@ -1,9 +1,23 @@
 import { useState } from "react";
 import { CLIENT_SOURCE_URL } from "../domain/evidence.js";
-import type { ResearchAnswer } from "../orchestrator/research-answer.js";
+import type {
+  PipelineStage,
+  ResearchAnswer,
+} from "../orchestrator/research-answer.js";
 import type { ResearchMetrics } from "../server/research-jobs.js";
 import { Button, Textarea, Card } from "./components.js";
 import { CitedParagraphs, SceneView } from "./scene-view.js";
+
+const STAGE_LABELS: Record<PipelineStage, string> = {
+  queued: "Recibiendo el encargo…",
+  planning: "Preparando el plan…",
+  researching: "Buscando y leyendo fuentes…",
+  synthesizing: "Contrastando la evidencia…",
+  storytelling: "Elaborando la narrativa y el storyboard…",
+  saving: "Guardando la historia visual…",
+  completed: "Investigación completada.",
+  failed: "La investigación falló.",
+};
 
 const labels: Record<string, string> = {
   measurement: "Medición",
@@ -58,23 +72,16 @@ export function LandingPage() {
                 );
                 if (!statusResponse.ok)
                   throw new Error("No se pudo consultar la investigación.");
-                const job = await statusResponse.json();
+                const job = (await statusResponse.json()) as {
+                  status: PipelineStage;
+                  error?: string;
+                };
                 if (job.status === "completed") {
-                  window.location.assign(`/r/${data.jobId}`);
+                  window.location.assign(data.storyUrl ?? `/r/${data.jobId}`);
                   return;
                 }
                 if (job.status === "failed") throw new Error(job.error);
-                setStage(
-                  (
-                    {
-                      planning: "Preparando el plan…",
-                      researching: "Buscando y leyendo fuentes…",
-                      synthesizing: "Contrastando la evidencia…",
-                      verifying: "Comprobando afirmaciones y citas…",
-                      storytelling: "Elaborando la narrativa y el storyboard…",
-                    } as Record<string, string>
-                  )[job.status] ?? "Investigación en curso…",
-                );
+                setStage(STAGE_LABELS[job.status] ?? "Investigación en curso…");
                 await new Promise((resolve) => setTimeout(resolve, 1500));
               }
             } catch (err) {
@@ -169,10 +176,10 @@ export function AnswerPage({
           />
         </section>
       )}
-      {narrative?.executiveConclusion && (
+      {narrative?.executiveTakeaway && (
         <Card>
           <p className="eyebrow">Conclusión ejecutiva</p>
-          <p className="answer-paragraph">{narrative.executiveConclusion}</p>
+          <p className="answer-paragraph">{narrative.executiveTakeaway}</p>
         </Card>
       )}
       {hasClientEvaluation && (

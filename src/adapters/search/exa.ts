@@ -9,6 +9,7 @@ const DEFAULT_MAX_HIGHLIGHT_CHARS = 2000;
 export interface ToolMetric {
   tool: "exa.search";
   input: string;
+  resultsCount: number;
   status: "completed" | "failed";
   durationMs: number;
   costUsd: number | null;
@@ -85,6 +86,7 @@ export class ExaResearchTool implements SearchTool {
       this.metrics.push({
         tool: "exa.search",
         input: query,
+        resultsCount: data.results.length,
         status: "completed",
         durationMs: Date.now() - start,
         costUsd,
@@ -116,6 +118,7 @@ export class ExaResearchTool implements SearchTool {
       this.metrics.push({
         tool: "exa.search",
         input: query,
+        resultsCount: 0,
         status: "failed",
         durationMs: Date.now() - start,
         costUsd,

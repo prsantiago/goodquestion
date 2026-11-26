@@ -1,68 +1,30 @@
 import { describe, it, expect } from "vitest";
-import type { AddressInfo } from "node:net";
-import { mkdtemp, readFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { createResearchApp } from "../../src/server/research-app.js";
 import {
   OpenRouterModel,
   DEFAULT_MODELS,
 } from "../../src/adapters/llm/openrouter.js";
 import { ExaResearchTool } from "../../src/adapters/search/exa.js";
-
-async function startTestApp(options: {
-  model: () => OpenRouterModel;
-  tools: () => ExaResearchTool;
-}) {
-  const evidenceDir = await mkdtemp(join(tmpdir(), "gq-test-"));
-  const server = createResearchApp({
-    model: options.model,
-    tools: options.tools,
-    evidenceDir,
-  });
-  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-  const { port } = server.address() as AddressInfo;
-  return {
-    baseUrl: `http://127.0.0.1:${port}`,
-    evidenceDir,
-    close: () => new Promise<void>((resolve) => server.close(() => resolve())),
-  };
-}
-
-async function submitAndWait(baseUrl: string, text: string) {
-  const submitRes = await fetch(`${baseUrl}/api/submissions`, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ text }),
-  });
-  expect(submitRes.status).toBe(202);
-  const { jobId } = (await submitRes.json()) as { jobId: string };
-
-  for (let i = 0; i < 40; i++) {
-    const res = await fetch(`${baseUrl}/api/submissions/${jobId}`);
-    const job = (await res.json()) as Record<string, unknown>;
-    if (job.status === "completed" || job.status === "failed") {
-      return { jobId, job };
-    }
-    await new Promise((r) => setTimeout(r, 15));
-  }
-  throw new Error("Timed out waiting for job");
-}
+import { startTestApp, submitAndWait } from "./helpers.js";
 
 function makeStoryboard(title: string) {
   return {
     narrative: {
       title,
       thesis: "El autoconsumo modera la demanda.",
-      executiveConclusion: "42,5 kWh verificados.",
+      executiveTakeaway: "42,5 kWh verificados.",
+      narrativeArc: "De la medición nacional al autoconsumo doméstico.",
     },
     scenes: [
       {
         id: "scene-1",
         title: "Consumo observado",
+        dimensionIds: ["consumo"],
+        claimIds: ["c1"],
         paragraphs: [{ text: "42,5 kWh observados.", claimIds: ["c1"] }],
         takeaway: "Dato verificado.",
-        visualBlock: {
+        visual: {
           kind: "metric_grid" as const,
           title: "Cifras clave",
           metrics: [
@@ -479,6 +441,43 @@ describe("createResearchApp: Encargo → Plan → Exa highlights → Síntesis +
       expect(String(job.error)).toContain("All configured models failed");
       const pageRes = await fetch(`${app.baseUrl}/r/${jobId}`);
       expect(pageRes.status).toBe(502);
+    } finally {
+      await app.close();
+    }
+  });
+
+  it("devuelve 400 en encargo vacío o >10 MB y 404 en jobId inexistente", async () => {
+    const app = await startTestApp({
+      tools: () => new ExaResearchTool({ apiKey: "test-exa" }),
+      model: () => new OpenRouterModel({ apiKey: "test-or" }),
+    });
+
+    try {
+      const emptyRes = await fetch(`${app.baseUrl}/api/submissions`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ text: "   " }),
+      });
+      expect(emptyRes.status).toBe(400);
+      expect(emptyRes.headers.get("x-robots-tag")).toBe("noindex, nofollow");
+
+      const oversizedText = "a".repeat(10 * 1024 * 1024 + 64);
+      const bigRes = await fetch(`${app.baseUrl}/api/submissions`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ text: oversizedText }),
+      });
+      expect(bigRes.status).toBe(400);
+
+      const missingId = "a".repeat(48);
+      const apiMissing = await fetch(
+        `${app.baseUrl}/api/submissions/${missingId}`,
+      );
+      expect(apiMissing.status).toBe(404);
+      const storyMissing = await fetch(`${app.baseUrl}/r/${missingId}`);
+      expect(storyMissing.status).toBe(404);
+      const invalidRoute = await fetch(`${app.baseUrl}/r/nonexistent-id`);
+      expect(invalidRoute.status).toBe(404);
     } finally {
       await app.close();
     }

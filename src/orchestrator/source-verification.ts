@@ -1,15 +1,16 @@
+import type { Submission } from "../domain/brief.js";
 import type { Dimension } from "../domain/plan.js";
-import type {
-  AnswerParagraph,
-  Claim,
-  Disagreement,
-  Figure,
-  SourceReference,
-  SourceVerification,
+import {
+  CLIENT_SOURCE_URL,
+  type AnswerParagraph,
+  type Claim,
+  type Disagreement,
+  type EvidenceBase,
+  type Figure,
+  type SourceReference,
+  type SourceVerification,
 } from "../domain/evidence.js";
 import type { SynthesisOutput } from "./prompts.js";
-
-export const CLIENT_SUBMISSION_URL = "client:submission";
 
 export class SourceVerificationError extends Error {
   constructor(
@@ -33,71 +34,101 @@ export interface VerifiedSynthesisResult {
   verification: SourceVerification;
 }
 
-function normalizeUrl(url: string): string {
-  return url.trim();
+export function normalizeClaimKey(id: string): string {
+  return id
+    .trim()
+    .replace(/^\[|\]$/g, "")
+    .toLowerCase();
 }
 
-function editDistanceBounded(a: string, b: string, maxDist: number): number {
-  if (Math.abs(a.length - b.length) > maxDist) return maxDist + 1;
-  const dp = Array.from({ length: b.length + 1 }, (_, j) => j);
-  for (let i = 1; i <= a.length; i++) {
-    let prev = dp[0];
-    dp[0] = i;
-    let rowMin = dp[0];
-    for (let j = 1; j <= b.length; j++) {
-      const temp = dp[j];
-      dp[j] =
-        a[i - 1] === b[j - 1] ? prev : 1 + Math.min(prev, dp[j], dp[j - 1]);
-      prev = temp;
-      if (dp[j] < rowMin) rowMin = dp[j];
+export function buildClaimIdMap(
+  claims: ReadonlyArray<{ id: string; figures: ReadonlyArray<{ id: string }> }>,
+): Map<string, string> {
+  const claimIdMap = new Map<string, string>();
+  for (const c of claims) {
+    claimIdMap.set(normalizeClaimKey(c.id), c.id);
+    for (const f of c.figures) {
+      if (!claimIdMap.has(normalizeClaimKey(f.id))) {
+        claimIdMap.set(normalizeClaimKey(f.id), c.id);
+      }
     }
-    if (rowMin > maxDist) return maxDist + 1;
   }
-  return dp[b.length];
+  return claimIdMap;
 }
 
-function tryHostname(u: string): string | undefined {
-  try {
-    return new URL(u).hostname.toLowerCase();
-  } catch {
-    return undefined;
+export function hasClientEvidence(
+  submission?: Submission,
+  evidence?: Pick<EvidenceBase, "claims" | "clientEvidence">,
+): boolean {
+  if ((submission?.clientEvidence.length ?? 0) > 0) return true;
+  if ((evidence?.clientEvidence.length ?? 0) > 0) return true;
+  if (
+    evidence?.claims.some(
+      (c) =>
+        c.isClientProvided ||
+        c.supportingSourceUrls.includes(CLIENT_SOURCE_URL),
+    )
+  ) {
+    return true;
   }
+  return false;
+}
+
+function stripTrailingPunctuation(raw: string): string {
+  let clean = raw.trim();
+  while (clean.length > 0) {
+    const last = clean[clean.length - 1];
+    if (last === ")") {
+      const opens = (clean.match(/\(/g) ?? []).length;
+      const closes = (clean.match(/\)/g) ?? []).length;
+      if (closes > opens) {
+        clean = clean.slice(0, -1);
+        continue;
+      }
+      break;
+    }
+    if (/[.,;:\]>"']/.test(last)) {
+      clean = clean.slice(0, -1);
+      continue;
+    }
+    break;
+  }
+  return clean;
+}
+
+function canonicalUrlKey(raw: string): string | null {
+  const clean = stripTrailingPunctuation(raw);
+  if (clean === CLIENT_SOURCE_URL) return CLIENT_SOURCE_URL;
+  let parsed: URL;
+  try {
+    parsed = new URL(clean);
+  } catch {
+    return null;
+  }
+  const protocol = parsed.protocol.toLowerCase();
+  if (protocol !== "http:" && protocol !== "https:") return null;
+  const host = parsed.hostname.toLowerCase().replace(/^www\./, "");
+  const port = parsed.port ? `:${parsed.port}` : "";
+  const pathname = parsed.pathname.replace(/\/+$/, "");
+  return `${protocol}//${host}${port}${pathname}${parsed.search}`;
 }
 
 export function resolveSourceUrl(
   rawUrl: string,
   allowedUrls: Iterable<string>,
-): string | undefined {
-  const clean = normalizeUrl(rawUrl);
+): string | null {
+  const clean = stripTrailingPunctuation(rawUrl);
+  if (!clean) return null;
   const candidates = [...allowedUrls];
   for (const c of candidates) {
-    if (c === clean || c.replace(/\/+$/, "") === clean.replace(/\/+$/, "")) {
-      return c;
-    }
+    if (c === clean) return c;
   }
-  if (clean.length >= 30) {
-    for (const c of candidates) {
-      if (c.length >= 30 && editDistanceBounded(clean, c, 4) <= 4) {
-        return c;
-      }
-    }
+  const targetKey = canonicalUrlKey(clean);
+  if (!targetKey) return null;
+  for (const c of candidates) {
+    if (canonicalUrlKey(c) === targetKey) return c;
   }
-  const host = tryHostname(clean);
-  if (host) {
-    const sameHost = candidates.filter((c) => tryHostname(c) === host);
-    if (sameHost.length === 1) return sameHost[0];
-    if (sameHost.length > 1) {
-      let best: { url: string; dist: number } | undefined;
-      for (const c of sameHost) {
-        const dist = editDistanceBounded(clean, c, 30);
-        if (dist <= 30 && (!best || dist < best.dist)) {
-          best = { url: c, dist };
-        }
-      }
-      if (best) return best.url;
-    }
-  }
-  return undefined;
+  return null;
 }
 
 function externalDomainsFor(
@@ -106,8 +137,8 @@ function externalDomainsFor(
 ): Set<string> {
   const domains = new Set<string>();
   for (const url of urls) {
-    const clean = normalizeUrl(url);
-    if (clean === CLIENT_SUBMISSION_URL) continue;
+    const clean = url.trim();
+    if (clean === CLIENT_SOURCE_URL) continue;
     const ref = sourceByUrl.get(clean);
     if (ref) {
       domains.add(ref.domain);
@@ -120,23 +151,23 @@ export function verifySources(
   draft: SynthesisDraft,
   consultedSources: SourceReference[],
   dimensions: Dimension[],
+  submission?: Submission,
 ): VerifiedSynthesisResult {
   const sourceByUrl = new Map<string, SourceReference>();
   for (const src of consultedSources) {
-    sourceByUrl.set(normalizeUrl(src.url), src);
+    sourceByUrl.set(src.url.trim(), src);
   }
 
-  const allowedUrls = new Set<string>([
-    CLIENT_SUBMISSION_URL,
-    ...sourceByUrl.keys(),
-  ]);
-  const canonicalUrl = (url: string): string | undefined =>
+  const allowedUrls = new Set<string>(sourceByUrl.keys());
+  if (hasClientEvidence(submission)) {
+    allowedUrls.add(CLIENT_SOURCE_URL);
+  }
+
+  const canonicalUrl = (url: string): string | null =>
     resolveSourceUrl(url, allowedUrls);
-  const isAllowedUrl = (url: string): boolean => Boolean(canonicalUrl(url));
+  const isAllowedUrl = (url: string): boolean => canonicalUrl(url) !== null;
 
   const issues: string[] = [];
-  const rejectedClaimIds: string[] = [];
-  const rejectedFigureIds: string[] = [];
 
   for (const claim of draft.claims) {
     const urls = [
@@ -145,12 +176,10 @@ export function verifySources(
     ];
     if (urls.length === 0) {
       issues.push(`Claim ${claim.id} has no supporting sourceUrl.`);
-      rejectedClaimIds.push(claim.id);
     }
     for (const url of urls) {
       if (!isAllowedUrl(url)) {
         issues.push(`Claim ${claim.id} references unknown sourceUrl: ${url}`);
-        rejectedClaimIds.push(claim.id);
       }
     }
     for (const fig of claim.figures) {
@@ -158,7 +187,6 @@ export function verifySources(
         issues.push(
           `Figure ${fig.id} in claim ${claim.id} references unknown sourceUrl: ${fig.sourceUrl}`,
         );
-        rejectedFigureIds.push(fig.id);
       }
     }
   }
@@ -176,6 +204,21 @@ export function verifySources(
     }
   }
 
+  const claimIdMap = buildClaimIdMap(draft.claims);
+  draft.answer.forEach((para, idx) => {
+    if (para.claimIds.length === 0) {
+      issues.push(`Answer paragraph ${idx + 1} has no claimIds.`);
+      return;
+    }
+    for (const id of para.claimIds) {
+      if (!claimIdMap.has(normalizeClaimKey(id))) {
+        issues.push(
+          `Answer paragraph ${idx + 1} references unknown claimId: ${id}`,
+        );
+      }
+    }
+  });
+
   if (issues.length > 0) {
     throw new SourceVerificationError(
       `SourceVerification rejected output: ${issues.join("; ")}`,
@@ -183,23 +226,7 @@ export function verifySources(
     );
   }
 
-  const normalizeClaimKey = (id: string) =>
-    id
-      .trim()
-      .replace(/^\[|\]$/g, "")
-      .toLowerCase();
-  const claimIdMap = new Map<string, string>();
-  for (const c of draft.claims) {
-    claimIdMap.set(normalizeClaimKey(c.id), c.id);
-    for (const f of c.figures) {
-      if (!claimIdMap.has(normalizeClaimKey(f.id))) {
-        claimIdMap.set(normalizeClaimKey(f.id), c.id);
-      }
-    }
-  }
-
-  const resolveOrTrim = (u: string): string =>
-    canonicalUrl(u) ?? normalizeUrl(u);
+  const resolveOrTrim = (u: string): string => canonicalUrl(u) ?? u.trim();
 
   const verifiedClaims: Claim[] = draft.claims.map((claim) => {
     const allUrls = [
@@ -215,7 +242,7 @@ export function verifySources(
       extDomains.size >= 2 ? "independent_origins" : "single_origin";
     const isClientProvided =
       claim.category === "client_data" ||
-      allUrls.every((u) => u === CLIENT_SUBMISSION_URL);
+      allUrls.every((u) => u === CLIENT_SOURCE_URL);
 
     const figures: Figure[] = claim.figures.map((fig) => ({
       ...fig,
@@ -262,7 +289,7 @@ export function verifySources(
   for (const dim of dimensions) {
     const dimClaims = verifiedClaims.filter((c) => c.dimensionId === dim.id);
     const hasExternalCoverage = dimClaims.some((c) =>
-      c.supportingSourceUrls.some((u) => u !== CLIENT_SUBMISSION_URL),
+      c.supportingSourceUrls.some((u) => u !== CLIENT_SOURCE_URL),
     );
     if (hasExternalCoverage) {
       dimensionsCovered.push(dim.id);
@@ -286,22 +313,14 @@ export function verifySources(
     }
   }
 
-  const verifiedAnswer: AnswerParagraph[] = draft.answer.map((para) => {
-    const resolved = [
+  const verifiedAnswer: AnswerParagraph[] = draft.answer.map((para) => ({
+    ...para,
+    claimIds: [
       ...new Set(
-        para.claimIds
-          .map((id) => claimIdMap.get(normalizeClaimKey(id)))
-          .filter((id): id is string => Boolean(id)),
+        para.claimIds.map((id) => claimIdMap.get(normalizeClaimKey(id))!),
       ),
-    ];
-    return {
-      ...para,
-      claimIds:
-        resolved.length > 0
-          ? resolved
-          : verifiedClaims.slice(0, 1).map((c) => c.id),
-    };
-  });
+    ],
+  }));
 
   return {
     claims: verifiedClaims,
@@ -312,8 +331,6 @@ export function verifySources(
     unresolvedGaps,
     verification: {
       verified: true,
-      rejectedClaimIds,
-      rejectedFigureIds,
       unresolvedGaps,
       coverage,
       issues: [],

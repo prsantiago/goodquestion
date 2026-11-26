@@ -1,49 +1,7 @@
 import { describe, it, expect } from "vitest";
-import type { AddressInfo } from "node:net";
-import { mkdtemp } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { createResearchApp } from "../../src/server/research-app.js";
 import { OpenRouterModel } from "../../src/adapters/llm/openrouter.js";
 import { ExaResearchTool } from "../../src/adapters/search/exa.js";
-
-async function startTestApp(options: {
-  model: () => OpenRouterModel;
-  tools: () => ExaResearchTool;
-}) {
-  const evidenceDir = await mkdtemp(join(tmpdir(), "gq-story-"));
-  const server = createResearchApp({
-    model: options.model,
-    tools: options.tools,
-    evidenceDir,
-  });
-  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-  const { port } = server.address() as AddressInfo;
-  return {
-    baseUrl: `http://127.0.0.1:${port}`,
-    close: () => new Promise<void>((resolve) => server.close(() => resolve())),
-  };
-}
-
-async function submitAndWait(baseUrl: string, text: string) {
-  const submitRes = await fetch(`${baseUrl}/api/submissions`, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ text }),
-  });
-  expect(submitRes.status).toBe(202);
-  const { jobId } = (await submitRes.json()) as { jobId: string };
-
-  for (let i = 0; i < 40; i++) {
-    const res = await fetch(`${baseUrl}/api/submissions/${jobId}`);
-    const job = (await res.json()) as Record<string, unknown>;
-    if (job.status === "completed" || job.status === "failed") {
-      return { jobId, job };
-    }
-    await new Promise((r) => setTimeout(r, 15));
-  }
-  throw new Error("Timed out waiting for job");
-}
+import { startTestApp, submitAndWait } from "./helpers.js";
 
 describe("Historia Visual (BuiltStoryArtifact) por Escenas en /r/:jobId", () => {
   const brief = [
@@ -194,14 +152,18 @@ describe("Historia Visual (BuiltStoryArtifact) por Escenas en /r/:jobId", () => 
                   subtitle: "Mediciones 2025 y proyecciones 2026",
                   thesis:
                     "El autoconsumo doméstico reduce la demanda neta en red.",
-                  executiveConclusion:
+                  executiveTakeaway:
                     "La medición de 42,5 kWh en 2025 contrasta con los 18 kWh del cliente.",
+                  narrativeArc:
+                    "De la medición agregada al contraste con el cliente, trayectoria y tensiones entre fuentes.",
                   targetAudience: "comité técnico",
                 },
                 scenes: [
                   {
                     id: "scene-metrics",
                     title: "Escena 1: Magnitudes clave",
+                    dimensionIds: ["consumo"],
+                    claimIds: ["c1"],
                     paragraphs: [
                       {
                         text: "El consumo observado alcanzó 42,5 kWh en 2025.",
@@ -209,7 +171,7 @@ describe("Historia Visual (BuiltStoryArtifact) por Escenas en /r/:jobId", () => 
                       },
                     ],
                     takeaway: "Dato medido en fuente única.",
-                    visualBlock: {
+                    visual: {
                       kind: "metric_grid",
                       title: "Cifras clave",
                       metrics: [
@@ -229,6 +191,8 @@ describe("Historia Visual (BuiltStoryArtifact) por Escenas en /r/:jobId", () => 
                   {
                     id: "scene-bars",
                     title: "Escena 2: Comparativa con cliente",
+                    dimensionIds: ["consumo"],
+                    claimIds: ["c2"],
                     paragraphs: [
                       {
                         text: "El cliente registra 18 kWh frente a la media.",
@@ -236,7 +200,7 @@ describe("Historia Visual (BuiltStoryArtifact) por Escenas en /r/:jobId", () => 
                       },
                     ],
                     takeaway: "El dato del cliente es menos de la mitad.",
-                    visualBlock: {
+                    visual: {
                       kind: "bar_comparison",
                       title: "Comparativa de consumo",
                       unit: "kWh",
@@ -263,6 +227,8 @@ describe("Historia Visual (BuiltStoryArtifact) por Escenas en /r/:jobId", () => 
                   {
                     id: "scene-timeline",
                     title: "Escena 3: Evolución temporal",
+                    dimensionIds: ["consumo"],
+                    claimIds: ["c1"],
                     paragraphs: [
                       {
                         text: "Se proyecta una bajada hacia 40,0 kWh en 2026.",
@@ -270,7 +236,7 @@ describe("Historia Visual (BuiltStoryArtifact) por Escenas en /r/:jobId", () => 
                       },
                     ],
                     takeaway: "De medición observada a proyección.",
-                    visualBlock: {
+                    visual: {
                       kind: "timeline_evolution",
                       title: "Trayectoria 2025-2026",
                       unit: "kWh",
@@ -295,6 +261,8 @@ describe("Historia Visual (BuiltStoryArtifact) por Escenas en /r/:jobId", () => 
                   {
                     id: "scene-disagreement",
                     title: "Escena 4: Tensión entre fuentes",
+                    dimensionIds: ["consumo"],
+                    claimIds: ["c1"],
                     paragraphs: [
                       {
                         text: "Las fuentes difieren en el ritmo de ajuste.",
@@ -302,7 +270,7 @@ describe("Historia Visual (BuiltStoryArtifact) por Escenas en /r/:jobId", () => 
                       },
                     ],
                     takeaway: "Persisten diferencias metodológicas.",
-                    visualBlock: {
+                    visual: {
                       kind: "disagreement_split",
                       title: "Escenarios de demanda",
                       topic: "Impacto del autoconsumo en 2026",

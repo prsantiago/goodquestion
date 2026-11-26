@@ -22,6 +22,12 @@ import {
 } from "./source-verification.js";
 import { generateStoryboard } from "./storytelling.js";
 
+export type ActivePipelineStage =
+  "planning" | "researching" | "synthesizing" | "storytelling";
+
+export type PipelineStage =
+  "queued" | ActivePipelineStage | "saving" | "completed" | "failed";
+
 export interface ConsultedSourceDocument {
   url: string;
   title: string;
@@ -68,7 +74,7 @@ export class ResearchAnswerPipeline {
 
   async run(
     submissionText: string,
-    onStage?: (stage: string) => void,
+    onStage?: (stage: ActivePipelineStage) => void,
     onTrace?: (trace: Partial<ResearchTrace>) => void,
   ): Promise<ResearchAnswer> {
     const brief = parseSubmission(submissionText);
@@ -104,13 +110,19 @@ export class ResearchAnswerPipeline {
         schema: SynthesisOutputSchema,
         schemaName: "EvidenceSynthesis",
         validate: (draft: SynthesisOutput) => {
-          verifiedResult = verifySources(draft, sources, plan.dimensions);
+          verifiedResult = verifySources(
+            draft,
+            sources,
+            plan.dimensions,
+            brief,
+          );
         },
       },
     );
 
     const verified =
-      verifiedResult ?? verifySources(synthesisDraft, sources, plan.dimensions);
+      verifiedResult ??
+      verifySources(synthesisDraft, sources, plan.dimensions, brief);
     onTrace?.({ verification: verified.verification });
 
     const evidence: EvidenceBase = {
@@ -121,12 +133,11 @@ export class ResearchAnswerPipeline {
       figures: verified.figures,
       disagreements: verified.disagreements,
       answer: verified.answer,
+      clientEvidence: brief.clientEvidence,
       clientEvidenceEvaluation: synthesisDraft.clientEvidenceEvaluation,
       dimensionsCovered: verified.dimensionsCovered,
       unresolvedGaps: verified.unresolvedGaps,
       coverageSummary: {
-        dimensionsCovered: verified.dimensionsCovered,
-        unresolvedGaps: verified.unresolvedGaps,
         premiseVerdict: synthesisDraft.premiseVerdict,
         verdictRationale: synthesisDraft.verdictRationale,
       },

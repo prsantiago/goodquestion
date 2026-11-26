@@ -43,7 +43,7 @@ export function SceneView({
     <Card className="scene" id={scene.id}>
       <h2>{scene.title}</h2>
       <CitedParagraphs paragraphs={scene.paragraphs} claims={claims} />
-      <VisualBlockView block={scene.visualBlock} sourceTitles={sourceTitles} />
+      <VisualBlockView block={scene.visual} sourceTitles={sourceTitles} />
       <p className="scene-takeaway">
         <strong>Conclusión de escena:</strong> {scene.takeaway}
       </p>

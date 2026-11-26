@@ -1,5 +1,4 @@
 import { z } from "zod";
-import type { IngestedBrief } from "./brief.js";
 
 export const SearchIntentSchema = z.enum([
   "primary_source",
@@ -21,7 +20,6 @@ export const DimensionSchema = z.object({
 });
 
 export type Dimension = z.infer<typeof DimensionSchema>;
-export type ResearchPlanDimension = Dimension;
 
 export const SearchDirectiveSchema = z.object({
   id: z.string().min(1),
@@ -49,7 +47,3 @@ export const ResearchPlanSchema = z.object({
 });
 
 export type ResearchPlan = z.infer<typeof ResearchPlanSchema>;
-
-export interface PlanningAgent {
-  createPlan(brief: IngestedBrief): Promise<ResearchPlan>;
-}

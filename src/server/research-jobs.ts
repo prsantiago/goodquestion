@@ -3,6 +3,7 @@ import { mkdir, readFile, writeFile, rename } from "node:fs/promises";
 import { join } from "node:path";
 import {
   ResearchAnswerPipeline,
+  type PipelineStage,
   type ResearchAnswer,
   type ResearchTrace,
 } from "../orchestrator/research-answer.js";
@@ -21,7 +22,8 @@ export interface ResearchMetrics {
 }
 export interface ResearchJob {
   jobId: string;
-  status: string;
+  storyUrl: string;
+  status: PipelineStage;
   result?: ResearchAnswer;
   error?: string;
   research?: ResearchTrace;
@@ -34,20 +36,32 @@ export interface ResearchJobOptions {
   tools: () => ExaResearchTool;
   evidenceDir: string;
 }
+interface JobPipelineDeps {
+  model: OpenRouterModel;
+  planningModel: OpenRouterModel;
+  storytellingModel: OpenRouterModel;
+  search: ExaResearchTool;
+}
 
-/** Runs once; files retain terminal evidence and never resume graph execution. */
+/** Runs once; files retain terminal evidence and never resume execution. */
 export class ResearchJobs {
   private readonly jobs = new Map<string, ResearchJob>();
   constructor(private readonly options: ResearchJobOptions) {}
 
-  submit(text: string): { jobId: string; status: "queued" } {
+  submit(text: string): { jobId: string; status: "queued"; storyUrl: string } {
     // Validate live service configuration before accepting the Encargo.
     const model = this.options.model();
-    const planningModel = this.options.planningModel?.() ?? model;
-    const storytellingModel = this.options.storytellingModel?.() ?? model;
-    const tools = this.options.tools();
+    const deps: JobPipelineDeps = {
+      model,
+      planningModel: this.options.planningModel?.() ?? model,
+      storytellingModel: this.options.storytellingModel?.() ?? model,
+      search: this.options.tools(),
+    };
+    const jobId = randomBytes(24).toString("hex");
+    const storyUrl = `/r/${jobId}`;
     const job: ResearchJob = {
-      jobId: randomBytes(24).toString("hex"),
+      jobId,
+      storyUrl,
       status: "queued",
       research: { submission: text },
     };
@@ -55,15 +69,8 @@ export class ResearchJobs {
     console.log(
       `[${new Date().toISOString()}] [JOB ${job.jobId}] [SUBMITTED] Encargo recibido (${text.length} caracteres): "${text.slice(0, 80).replace(/\n/g, " ")}..."`,
     );
-    void this.execute(
-      job,
-      text,
-      model,
-      planningModel,
-      storytellingModel,
-      tools,
-    );
-    return { jobId: job.jobId, status: "queued" };
+    void this.execute(job, text, deps);
+    return { jobId, status: "queued", storyUrl };
   }
 
   async get(jobId: string): Promise<ResearchJob | undefined> {
@@ -82,19 +89,12 @@ export class ResearchJobs {
   private async execute(
     job: ResearchJob,
     text: string,
-    model: OpenRouterModel,
-    planningModel: OpenRouterModel,
-    storytellingModel: OpenRouterModel,
-    tools: ExaResearchTool,
+    deps: JobPipelineDeps,
   ): Promise<void> {
     const started = Date.now();
+    let terminalStatus: "completed" | "failed" = "failed";
     try {
-      const pipeline = new ResearchAnswerPipeline({
-        model,
-        planningModel,
-        storytellingModel,
-        search: tools,
-      });
+      const pipeline = new ResearchAnswerPipeline(deps);
       job.result = await pipeline.run(
         text,
         (stage) => {
@@ -107,11 +107,13 @@ export class ResearchJobs {
           job.research = { ...job.research!, ...trace };
         },
       );
+      terminalStatus = "completed";
       job.status = "completed";
       console.log(
         `[${new Date().toISOString()}] [JOB ${job.jobId}] [COMPLETED] Investigación completada en ${((Date.now() - started) / 1000).toFixed(1)}s (Afirmaciones: ${job.result.evidence.claims.length})`,
       );
     } catch (err) {
+      terminalStatus = "failed";
       job.status = "failed";
       job.error =
         err instanceof Error ? err.message : "La investigación falló.";
@@ -120,17 +122,16 @@ export class ResearchJobs {
       );
     }
     const models = [
-      ...new Set([model, planningModel, storytellingModel]),
+      ...new Set([deps.model, deps.planningModel, deps.storytellingModel]),
     ].flatMap((m) => m.metrics);
-    const entries = [...models, ...tools.metrics];
+    const entries = [...models, ...deps.search.metrics];
     job.metrics = {
       models,
-      tools: tools.metrics,
+      tools: deps.search.metrics,
       durationMs: Date.now() - started,
       knownCostUsd: entries.reduce((sum, e) => sum + (e.costUsd ?? 0), 0),
       costComplete: entries.every((e) => e.costUsd !== null),
     };
-    const terminalStatus = job.status;
     job.status = "saving";
     try {
       await mkdir(this.options.evidenceDir, { recursive: true });

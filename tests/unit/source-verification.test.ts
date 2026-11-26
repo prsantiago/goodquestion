@@ -1,8 +1,10 @@
 import { describe, it, expect } from "vitest";
 import {
+  resolveSourceUrl,
   verifySources,
   SourceVerificationError,
 } from "../../src/orchestrator/source-verification.js";
+import type { Submission } from "../../src/domain/brief.js";
 import type { Dimension } from "../../src/domain/plan.js";
 import type { SourceReference } from "../../src/domain/evidence.js";
 
@@ -40,6 +42,32 @@ const consultedSources: SourceReference[] = [
   },
 ];
 
+const submissionWithClientData: Submission = {
+  id: "sub-client",
+  rawText: "¿Cómo evoluciona la red?\nCliente: autoconsumo 18 kWh/día.",
+  primaryQuestion: "¿Cómo evoluciona la red?",
+  backgroundContext: "",
+  clientEvidence: [
+    {
+      id: "client-note-1",
+      format: "key_values",
+      rawSnippet: "Cliente: autoconsumo 18 kWh/día.",
+    },
+  ],
+  detectedPremises: [],
+  createdAt: new Date("2026-11-14T00:00:00Z"),
+};
+
+const submissionWithoutClientData: Submission = {
+  id: "sub-no-client",
+  rawText: "¿Cómo evoluciona la red?",
+  primaryQuestion: "¿Cómo evoluciona la red?",
+  backgroundContext: "",
+  clientEvidence: [],
+  detectedPremises: [],
+  createdAt: new Date("2026-11-14T00:00:00Z"),
+};
+
 describe("Verificación de Fuentes (SourceVerification) determinista", () => {
   it("rechaza afirmaciones cuya sourceUrl no pertenece a Exa ni a client:submission", () => {
     expect(() =>
@@ -75,6 +103,7 @@ describe("Verificación de Fuentes (SourceVerification) determinista", () => {
         },
         consultedSources,
         dimensions,
+        submissionWithoutClientData,
       ),
     ).toThrow(SourceVerificationError);
   });
@@ -124,6 +153,7 @@ describe("Verificación de Fuentes (SourceVerification) determinista", () => {
         },
         consultedSources,
         dimensions,
+        submissionWithoutClientData,
       ),
     ).toThrow(SourceVerificationError);
   });
@@ -205,6 +235,7 @@ describe("Verificación de Fuentes (SourceVerification) determinista", () => {
       },
       consultedSources,
       dimensions,
+      submissionWithClientData,
     );
 
     expect(result.claims[0].isSingleSource).toBe(false);
@@ -223,54 +254,115 @@ describe("Verificación de Fuentes (SourceVerification) determinista", () => {
     expect(result.verification.verified).toBe(true);
   });
 
-  it("canonicaliza erratas menores de transcripción en URLs largas reales sin permitir URLs inventadas", () => {
-    const longSources: SourceReference[] = [
-      {
-        url: "https://midus.wisc.edu/wp-content/uploads/2024/04/1989.pdf",
-        title: "MIDUS Study",
-        domain: "midus.wisc.edu",
-        accessedAt: new Date("2026-11-14T00:00:00Z"),
-        isPrimarySource: true,
-      },
-    ];
-    const result = verifySources(
-      {
-        title: "Estudio",
-        claims: [
-          {
-            id: "c1",
-            dimensionId: "generacion",
-            statement: "Hallazgo MIDUS.",
-            supportingSourceUrls: [
-              "https://midus.wisc.gov/wp-content/uploads/2024/04/1989.pdf",
-            ],
-            citations: [
-              {
-                sourceUrl:
-                  "https://midus.wisc.gov/wp-content/uploads/2024/04/1989.pdf",
-                quote: "Cita real",
-              },
-            ],
-            figures: [],
-            category: "measurement",
-            confidence: "high",
-          },
-        ],
-        disagreements: [],
-        answer: [{ text: "Respuesta", claimIds: ["c1"] }],
-        clientEvidenceEvaluation: {
-          confirmedPoints: [],
-          contextualizedPoints: [],
-        },
-        unresolvedGaps: [],
-        premiseVerdict: "nuanced",
-        verdictRationale: "OK",
-      },
-      longSources,
-      dimensions,
-    );
-    expect(result.claims[0].supportingSourceUrls).toEqual([
+  it("permite únicamente normalización canónica segura y rechaza rutas inventadas o typos de host", () => {
+    const allowed = [
       "https://midus.wisc.edu/wp-content/uploads/2024/04/1989.pdf",
-    ]);
+      "https://en.wikipedia.org/wiki/Solar_power_(Spain)",
+    ];
+
+    // Safe canonical normalizations succeed
+    expect(
+      resolveSourceUrl(
+        "  HTTPS://WWW.MIDUS.WISC.EDU/wp-content/uploads/2024/04/1989.pdf/#page=2.  ",
+        allowed,
+      ),
+    ).toBe("https://midus.wisc.edu/wp-content/uploads/2024/04/1989.pdf");
+    expect(
+      resolveSourceUrl(
+        "https://en.wikipedia.org/wiki/Solar_power_(Spain).",
+        allowed,
+      ),
+    ).toBe("https://en.wikipedia.org/wiki/Solar_power_(Spain)");
+
+    // Cross-host typo (.gov vs .edu) MUST return null
+    expect(
+      resolveSourceUrl(
+        "https://midus.wisc.gov/wp-content/uploads/2024/04/1989.pdf",
+        allowed,
+      ),
+    ).toBeNull();
+
+    // Hallucinated different path on the same host MUST return null
+    expect(
+      resolveSourceUrl(
+        "https://midus.wisc.edu/wp-content/uploads/2025/09/fake-study.pdf",
+        allowed,
+      ),
+    ).toBeNull();
+  });
+
+  it("rechaza client:submission cuando el Encargo no contiene Evidencia del Cliente", () => {
+    expect(() =>
+      verifySources(
+        {
+          title: "Sin datos cliente",
+          claims: [
+            {
+              id: "c1",
+              dimensionId: "generacion",
+              statement: "Dato atribuido falsamente al cliente.",
+              supportingSourceUrls: ["client:submission"],
+              citations: [
+                { sourceUrl: "client:submission", quote: "Dato fabricado" },
+              ],
+              figures: [],
+              category: "client_data",
+              confidence: "moderate",
+            },
+          ],
+          disagreements: [],
+          answer: [{ text: "Respuesta.", claimIds: ["c1"] }],
+          clientEvidenceEvaluation: {
+            confirmedPoints: [],
+            contextualizedPoints: [],
+          },
+          unresolvedGaps: [],
+          premiseVerdict: "nuanced",
+          verdictRationale: "Sin datos cliente.",
+        },
+        consultedSources,
+        dimensions,
+        submissionWithoutClientData,
+      ),
+    ).toThrow(SourceVerificationError);
+  });
+
+  it("rechaza párrafos de answer con claimIds desconocidos sin fabricar atribución", () => {
+    expect(() =>
+      verifySources(
+        {
+          title: "Atribución rota",
+          claims: [
+            {
+              id: "c1",
+              dimensionId: "generacion",
+              statement: "La generación renovable alcanzó el 56,8 %.",
+              supportingSourceUrls: ["https://ree.es/informe-2024"],
+              citations: [
+                {
+                  sourceUrl: "https://ree.es/informe-2024",
+                  quote: "56,8 % en 2024",
+                },
+              ],
+              figures: [],
+              category: "measurement",
+              confidence: "high",
+            },
+          ],
+          disagreements: [],
+          answer: [{ text: "Párrafo con cita rota.", claimIds: ["c999"] }],
+          clientEvidenceEvaluation: {
+            confirmedPoints: [],
+            contextualizedPoints: [],
+          },
+          unresolvedGaps: [],
+          premiseVerdict: "confirmed",
+          verdictRationale: "OK",
+        },
+        consultedSources,
+        dimensions,
+        submissionWithoutClientData,
+      ),
+    ).toThrow(SourceVerificationError);
   });
 });

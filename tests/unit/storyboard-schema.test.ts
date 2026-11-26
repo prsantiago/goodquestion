@@ -1,10 +1,11 @@
 import { describe, it, expect } from "vitest";
+import { BuiltStoryArtifactSchema } from "../../src/domain/artifact.js";
 import {
   StoryboardSchema,
   VisualBlockSchema,
 } from "../../src/domain/storyboard.js";
 
-describe("Storyboard & VisualBlock domain schemas", () => {
+describe("Storyboard, VisualBlock & BuiltStoryArtifact domain schemas", () => {
   it("valida un Storyboard con Narrative, Scene y los 4 tipos de VisualBlock", () => {
     const validStoryboard = {
       narrative: {
@@ -12,14 +13,18 @@ describe("Storyboard & VisualBlock domain schemas", () => {
         subtitle: "Análisis de mediciones y proyecciones",
         thesis:
           "La demanda neta en red se modera por el autoconsumo doméstico.",
-        executiveConclusion:
+        executiveTakeaway:
           "El consumo medido en 2025 fue 42,5 kWh y se proyecta estabilidad.",
+        narrativeArc:
+          "De la medición agregada al contraste con el cliente y los desacuerdos futuros.",
         targetAudience: "Comité técnico",
       },
       scenes: [
         {
           id: "scene-1",
           title: "Magnitudes clave",
+          dimensionIds: ["consumo"],
+          claimIds: ["c1"],
           paragraphs: [
             {
               text: "El consumo observado en 2025 alcanzó 42,5 kWh.",
@@ -27,7 +32,7 @@ describe("Storyboard & VisualBlock domain schemas", () => {
             },
           ],
           takeaway: "Dato observado con respaldo múltiple.",
-          visualBlock: {
+          visual: {
             kind: "metric_grid",
             title: "Indicadores principales",
             metrics: [
@@ -47,6 +52,8 @@ describe("Storyboard & VisualBlock domain schemas", () => {
         {
           id: "scene-2",
           title: "Comparativa con el cliente",
+          dimensionIds: ["consumo"],
+          claimIds: ["c1", "c2"],
           paragraphs: [
             {
               text: "El cliente reporta 18 kWh frente a 42,5 kWh de media.",
@@ -54,7 +61,7 @@ describe("Storyboard & VisualBlock domain schemas", () => {
             },
           ],
           takeaway: "El consumo propio del cliente es inferior a la media.",
-          visualBlock: {
+          visual: {
             kind: "bar_comparison",
             title: "Comparación de consumo",
             unit: "kWh",
@@ -81,6 +88,8 @@ describe("Storyboard & VisualBlock domain schemas", () => {
         {
           id: "scene-3",
           title: "Evolución temporal",
+          dimensionIds: ["consumo"],
+          claimIds: ["c1"],
           paragraphs: [
             {
               text: "Se proyecta un descenso moderado hacia 2026.",
@@ -88,7 +97,7 @@ describe("Storyboard & VisualBlock domain schemas", () => {
             },
           ],
           takeaway: "Transición de medición histórica a proyección.",
-          visualBlock: {
+          visual: {
             kind: "timeline_evolution",
             title: "Serie 2025-2026",
             unit: "kWh",
@@ -113,6 +122,8 @@ describe("Storyboard & VisualBlock domain schemas", () => {
         {
           id: "scene-4",
           title: "Desacuerdo entre fuentes",
+          dimensionIds: ["consumo"],
+          claimIds: ["c1"],
           paragraphs: [
             {
               text: "Existen posturas divergentes sobre el ritmo de caída.",
@@ -120,7 +131,7 @@ describe("Storyboard & VisualBlock domain schemas", () => {
             },
           ],
           takeaway: "La proyección depende del despliegue fotovoltaico.",
-          visualBlock: {
+          visual: {
             kind: "disagreement_split",
             title: "Ritmo de descenso en 2026",
             topic: "Impacto del autoconsumo",
@@ -159,5 +170,20 @@ describe("Storyboard & VisualBlock domain schemas", () => {
       items: [],
     });
     expect(invalidBar.success).toBe(false);
+  });
+
+  it("valida BuiltStoryArtifactSchema como esquema puro de dominio", () => {
+    const parsed = BuiltStoryArtifactSchema.safeParse({
+      storyId: "story-1",
+      title: "Historia Visual",
+      html: "<main>Contenido</main>",
+      stats: {
+        sceneCount: 4,
+        visualCount: 4,
+        citationCount: 6,
+        builtAt: new Date("2026-11-14T10:00:00Z"),
+      },
+    });
+    expect(parsed.success).toBe(true);
   });
 });

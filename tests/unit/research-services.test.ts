@@ -198,6 +198,7 @@ describe("Servicios reales de investigación", () => {
       {
         tool: "exa.search",
         input: "consumo",
+        resultsCount: 1,
         status: "completed",
         costUsd: 0.005,
       },
@@ -212,6 +213,7 @@ describe("Servicios reales de investigación", () => {
     );
     expect(failing.metrics[0]).toMatchObject({
       tool: "exa.search",
+      resultsCount: 0,
       status: "failed",
     });
   });
@@ -291,5 +293,165 @@ describe("Servicios reales de investigación", () => {
       parseErrorModel.generateStructured("Pregunta", { schema }),
     ).rejects.toThrow();
     expect(parseErrorModel.metrics[0]?.errorCode).toBe("INVALID_OUTPUT");
+  });
+
+  it("registra métrica fallida y log estructurado cuando reasoning falla con INVALID_OUTPUT o TIMEOUT y reintenta sin reasoning", async () => {
+    const schema = z.object({ ok: z.boolean() });
+    const capturedBodies: Record<string, unknown>[] = [];
+    let callCount = 0;
+    const errorLog = vi.spyOn(console, "error").mockImplementation(() => {});
+    const request = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementation(async (_url, init) => {
+        callCount++;
+        capturedBodies.push(
+          JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>,
+        );
+        if (callCount === 1) {
+          return new Response(
+            JSON.stringify({
+              id: "completion-bad-reasoning",
+              object: "chat.completion",
+              created: 1,
+              model: "inclusionai/ling-3.2-flash:free",
+              choices: [
+                {
+                  index: 0,
+                  message: { role: "assistant", content: "not-valid-json{" },
+                  finish_reason: "stop",
+                },
+              ],
+              usage: {
+                prompt_tokens: 30,
+                completion_tokens: 15,
+                total_tokens: 45,
+              },
+            }),
+            { headers: { "content-type": "application/json" } },
+          );
+        }
+        return new Response(
+          JSON.stringify({
+            id: "completion-retry-ok",
+            object: "chat.completion",
+            created: 2,
+            model: "inclusionai/ling-3.2-flash:free",
+            choices: [
+              {
+                index: 0,
+                message: { role: "assistant", content: '{"ok":true}' },
+                finish_reason: "stop",
+              },
+            ],
+            usage: {
+              prompt_tokens: 25,
+              completion_tokens: 10,
+              total_tokens: 35,
+              cost: 0.0002,
+            },
+          }),
+          { headers: { "content-type": "application/json" } },
+        );
+      });
+
+    try {
+      const model = new OpenRouterModel({
+        apiKey: "test",
+        models: ["inclusionai/ling-3.2-flash:free"],
+        stage: "synthesis",
+        reasoningEffort: "low",
+      });
+      expect(await model.generateStructured("Pregunta", { schema })).toEqual({
+        ok: true,
+      });
+      expect(capturedBodies[0]?.reasoning).toEqual({ max_tokens: 2048 });
+      expect(capturedBodies[1]?.reasoning).toEqual({
+        enabled: false,
+        effort: "none",
+      });
+      expect(model.metrics).toHaveLength(2);
+      expect(model.metrics[0]).toMatchObject({
+        model: "inclusionai/ling-3.2-flash:free",
+        status: "failed",
+        errorCode: "INVALID_OUTPUT",
+        stage: "synthesis",
+      });
+      expect(typeof model.metrics[0].durationMs).toBe("number");
+      expect(model.metrics[1]).toMatchObject({
+        model: "inclusionai/ling-3.2-flash:free",
+        status: "completed",
+        stage: "synthesis",
+        inputTokens: 25,
+        outputTokens: 10,
+        costUsd: 0.0002,
+      });
+      expect(errorLog).toHaveBeenCalledWith(
+        expect.stringContaining("INVALID_OUTPUT"),
+      );
+      expect(errorLog).toHaveBeenCalledWith(
+        expect.stringContaining("reasoning=low"),
+      );
+
+      // Timeout case
+      errorLog.mockClear();
+      callCount = 0;
+      request.mockImplementation(async () => {
+        callCount++;
+        if (callCount === 1) {
+          const timeoutErr = new Error(
+            "The operation was aborted due to timeout",
+          );
+          timeoutErr.name = "TimeoutError";
+          throw timeoutErr;
+        }
+        return new Response(
+          JSON.stringify({
+            id: "completion-timeout-retry-ok",
+            object: "chat.completion",
+            created: 3,
+            model: "inclusionai/ling-3.2-flash:free",
+            choices: [
+              {
+                index: 0,
+                message: { role: "assistant", content: '{"ok":true}' },
+                finish_reason: "stop",
+              },
+            ],
+            usage: {
+              prompt_tokens: 10,
+              completion_tokens: 5,
+              total_tokens: 15,
+            },
+          }),
+          { headers: { "content-type": "application/json" } },
+        );
+      });
+
+      const timeoutModel = new OpenRouterModel({
+        apiKey: "test",
+        models: ["inclusionai/ling-3.2-flash:free"],
+        stage: "planning",
+        reasoningEffort: "low",
+      });
+      expect(
+        await timeoutModel.generateStructured("Pregunta", { schema }),
+      ).toEqual({ ok: true });
+      expect(timeoutModel.metrics).toHaveLength(2);
+      expect(timeoutModel.metrics[0]).toMatchObject({
+        model: "inclusionai/ling-3.2-flash:free",
+        status: "failed",
+        errorCode: "TIMEOUT",
+        stage: "planning",
+      });
+      expect(timeoutModel.metrics[1]).toMatchObject({
+        model: "inclusionai/ling-3.2-flash:free",
+        status: "completed",
+        stage: "planning",
+      });
+      expect(errorLog).toHaveBeenCalledWith(expect.stringContaining("TIMEOUT"));
+    } finally {
+      request.mockRestore();
+      errorLog.mockRestore();
+    }
   });
 });

@@ -14,6 +14,7 @@ import {
   DisagreementSchema,
   FigureSchema,
 } from "../domain/evidence.js";
+import { hasClientEvidence } from "./source-verification.js";
 
 const MAX_CLIENT_EVIDENCE_ITEMS = 10;
 const MAX_SYNTHESIS_SOURCES = 20;
@@ -118,14 +119,16 @@ export function buildSynthesisPrompt(
     })
     .join("\n\n");
 
+  const clientAvailable = hasClientEvidence(submission);
   const clientItems = submission.clientEvidence.slice(
     0,
     MAX_CLIENT_EVIDENCE_ITEMS,
   );
-  const clientBlock = clientItems.length
+  const clientBlock = clientAvailable
     ? clientItems
         .map(
-          (c) => `[client:submission | ${c.id}] ${c.rawSnippet.slice(0, 600)}`,
+          (c) =>
+            `[${CLIENT_SOURCE_URL} | ${c.id}] ${c.rawSnippet.slice(0, 600)}`,
         )
         .join("\n")
     : "Sin evidencia del cliente.";
@@ -136,9 +139,9 @@ export function buildSynthesisPrompt(
 
   return [
     "# SÍNTESIS Y VERIFICACIÓN DE EVIDENCIA EN UN PASO",
-    clientItems.length
-      ? "Sintetiza la evidencia en español (entre 5 y 10 afirmaciones clave, con IDs secuenciales 'c1', 'c2', 'c3', ...) usando ÚNICAMENTE las URLs exactas de las fuentes consultadas (copiar carácter por carácter) o 'client:submission' para datos propios del cliente."
-      : "Sintetiza la evidencia en español (entre 5 y 10 afirmaciones clave, con IDs secuenciales 'c1', 'c2', 'c3', ...) usando ÚNICAMENTE las URLs exactas de las fuentes consultadas (copiar carácter por carácter). No uses 'client:submission'.",
+    clientAvailable
+      ? `Sintetiza la evidencia en español (entre 5 y 10 afirmaciones clave, con IDs secuenciales 'c1', 'c2', 'c3', ...) usando ÚNICAMENTE las URLs exactas de las fuentes consultadas (copiar carácter por carácter) o '${CLIENT_SOURCE_URL}' para datos propios del cliente.`
+      : `Sintetiza la evidencia en español (entre 5 y 10 afirmaciones clave, con IDs secuenciales 'c1', 'c2', 'c3', ...) usando ÚNICAMENTE las URLs exactas de las fuentes consultadas (copiar carácter por carácter). No uses '${CLIENT_SOURCE_URL}'.`,
     "Extrae siempre en 'figures' las cifras, porcentajes, tamaños muestrales o plazos presentes en los fragmentos de las fuentes.",
     "En 'answer', cada párrafo debe referenciar únicamente 'claimIds' que hayas definido en el array 'claims'.",
     "Clasifica cada cifra explícitamente como 'measurement' (medición observada) o 'projection' (proyección futura).",
@@ -186,21 +189,18 @@ export function buildStorytellingPrompt(
     .map((s) => `- ${s.title} (${s.url})`)
     .join("\n");
 
-  const hasClientEvidence =
-    Boolean(submission?.clientEvidence.length) ||
-    evidence.claims.some(
-      (c) =>
-        c.isClientProvided ||
-        c.supportingSourceUrls.includes(CLIENT_SOURCE_URL),
-    );
+  const clientAvailable = hasClientEvidence(submission, evidence);
+  const dimensionsBlock = evidence.plan.dimensions
+    .map((d) => `- ${d.id}: ${d.name}`)
+    .join("\n");
 
   return [
     "# STORYTELLING Y STORYBOARD POR ESCENAS",
-    "Transforma la evidencia verificada en una Narrativa y un Storyboard de Escenas en español orientados a la audiencia.",
-    "Cada párrafo debe citar únicamente claimIds existentes en la evidencia.",
-    hasClientEvidence
-      ? "Cada Escena debe elegir un VisualBlock (metric_grid, bar_comparison, timeline_evolution, disagreement_split) con sourceUrl reales de las fuentes o 'client:submission' si es dato del cliente."
-      : "Cada Escena debe elegir un VisualBlock (metric_grid, bar_comparison, timeline_evolution, disagreement_split) usando ÚNICAMENTE las URLs exactas listadas en 'Fuentes válidas' (NUNCA uses 'client:submission').",
+    "Transforma la evidencia verificada en una Narrativa (con title, thesis, executiveTakeaway y narrativeArc) y un Storyboard de Escenas en español orientados a la audiencia.",
+    "Cada Escena debe incluir dimensionIds válidos del plan, claimIds y párrafos que citen únicamente claimIds existentes en la evidencia.",
+    clientAvailable
+      ? "Cada Escena debe elegir un bloque 'visual' (metric_grid, bar_comparison, timeline_evolution, disagreement_split) con sourceUrl reales de las fuentes o 'client:submission' si es dato del cliente."
+      : "Cada Escena debe elegir un bloque 'visual' (metric_grid, bar_comparison, timeline_evolution, disagreement_split) usando ÚNICAMENTE las URLs exactas listadas en 'Fuentes válidas' (NUNCA uses 'client:submission').",
     "Distingue siempre 'measurement' vs 'projection', marca isSingleSource y conserva unidades explícitas.",
     "",
     `Título sugerido: ${evidence.title}`,
@@ -210,10 +210,12 @@ export function buildStorytellingPrompt(
       : "",
     `Veredicto de premisa (${evidence.coverageSummary.premiseVerdict}): ${evidence.coverageSummary.verdictRationale}`,
     "",
+    `Dimensiones válidas:\n${dimensionsBlock}`,
+    "",
     `Afirmaciones verificadas:\n${claimsBlock || "Ninguna"}`,
     disagreementsBlock ? `\nDesacuerdos:\n${disagreementsBlock}` : "",
     `\nFuentes válidas:\n${sourcesBlock || "Ninguna"}`,
-    submission?.clientEvidence.length
+    clientAvailable
       ? `\nFuente válida para datos propios del cliente: ${CLIENT_SOURCE_URL}`
       : "",
   ]

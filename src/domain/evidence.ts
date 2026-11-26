@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { ClientEvidenceSchema } from "./brief.js";
 import { ResearchPlanSchema } from "./plan.js";
 
 export const CLIENT_SOURCE_URL = "client:submission" as const;
@@ -110,6 +111,7 @@ export const EvidenceBaseSchema = z.object({
   figures: z.array(FigureSchema),
   disagreements: z.array(DisagreementSchema),
   answer: z.array(AnswerParagraphSchema),
+  clientEvidence: z.array(ClientEvidenceSchema),
   clientEvidenceEvaluation: z.object({
     confirmedPoints: z.array(z.string()),
     contextualizedPoints: z.array(z.string()),
@@ -117,8 +119,6 @@ export const EvidenceBaseSchema = z.object({
   dimensionsCovered: z.array(z.string()),
   unresolvedGaps: z.array(z.string()),
   coverageSummary: z.object({
-    dimensionsCovered: z.array(z.string()),
-    unresolvedGaps: z.array(z.string()),
     premiseVerdict: z.enum(["confirmed", "refuted", "nuanced"]),
     verdictRationale: z.string(),
   }),
@@ -135,8 +135,6 @@ export const DimensionCoverageSchema = z.object({
 
 export const SourceVerificationSchema = z.object({
   verified: z.boolean(),
-  rejectedClaimIds: z.array(z.string()),
-  rejectedFigureIds: z.array(z.string()),
   unresolvedGaps: z.array(z.string()),
   coverage: z.array(DimensionCoverageSchema),
   issues: z.array(z.string()),

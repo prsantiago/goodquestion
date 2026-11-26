@@ -1,10 +1,5 @@
 import { z } from "zod";
-import type { IngestedBrief } from "./brief.js";
-import {
-  AnswerParagraphSchema,
-  FigureKindSchema,
-  type EvidenceBase,
-} from "./evidence.js";
+import { AnswerParagraphSchema, FigureKindSchema } from "./evidence.js";
 
 export const MetricGridItemSchema = z.object({
   label: z.string().min(1),
@@ -74,9 +69,11 @@ export type VisualBlock = z.infer<typeof VisualBlockSchema>;
 export const SceneSchema = z.object({
   id: z.string().min(1),
   title: z.string().min(1),
+  dimensionIds: z.array(z.string().min(1)),
+  claimIds: z.array(z.string().min(1)).min(1),
   paragraphs: z.array(AnswerParagraphSchema).min(1),
   takeaway: z.string().min(1),
-  visualBlock: VisualBlockSchema,
+  visual: VisualBlockSchema,
 });
 
 export type Scene = z.infer<typeof SceneSchema>;
@@ -85,7 +82,8 @@ export const NarrativeSchema = z.object({
   title: z.string().min(1),
   subtitle: z.string().optional(),
   thesis: z.string().min(1),
-  executiveConclusion: z.string().min(1),
+  executiveTakeaway: z.string().min(1),
+  narrativeArc: z.string().min(1),
   targetAudience: z.string().optional(),
 });
 
@@ -97,16 +95,3 @@ export const StoryboardSchema = z.object({
 });
 
 export type Storyboard = z.infer<typeof StoryboardSchema>;
-
-export interface StorytellingAgent {
-  createStoryboard(
-    evidence: EvidenceBase,
-    brief?: IngestedBrief,
-  ): Promise<Storyboard>;
-  reviseStoryboard?(
-    storyboard: Storyboard,
-    evidence: EvidenceBase,
-    revisions: import("./review.js").RevisionRequest[],
-    brief?: IngestedBrief,
-  ): Promise<Storyboard>;
-}

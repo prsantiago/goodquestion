@@ -97,6 +97,37 @@ function classifyErrorCode(err: unknown): string {
   return "MODEL_UNAVAILABLE";
 }
 
+function extractErrorUsage(err: unknown): {
+  model?: string;
+  inputTokens: number | null;
+  outputTokens: number | null;
+  costUsd: number | null;
+} {
+  const rec = err as {
+    response?: { modelId?: string };
+    usage?: { inputTokens?: number; outputTokens?: number };
+    providerMetadata?: { openrouter?: { usage?: { cost?: number } } };
+  };
+  return {
+    model:
+      typeof rec?.response?.modelId === "string"
+        ? rec.response.modelId
+        : undefined,
+    inputTokens:
+      typeof rec?.usage?.inputTokens === "number"
+        ? rec.usage.inputTokens
+        : null,
+    outputTokens:
+      typeof rec?.usage?.outputTokens === "number"
+        ? rec.usage.outputTokens
+        : null,
+    costUsd:
+      typeof rec?.providerMetadata?.openrouter?.usage?.cost === "number"
+        ? rec.providerMetadata.openrouter.usage.cost
+        : null,
+  };
+}
+
 export class OpenRouterModel implements ModelAdapter {
   readonly metrics: ModelMetric[] = [];
   private readonly models: string[];
@@ -115,6 +146,8 @@ export class OpenRouterModel implements ModelAdapter {
     messages: ModelMessage[],
     schema: z.ZodType<T>,
     options: ModelStructuredOptions<T>,
+    attemptStarted: number,
+    onRetryStart: () => void,
   ): Promise<GeneratedObjectCompletion<T>> {
     if (this.options.generateObjectFn) {
       return this.options.generateObjectFn({
@@ -169,6 +202,24 @@ export class OpenRouterModel implements ModelAdapter {
       } catch (err) {
         const code = classifyErrorCode(err);
         if (code !== "INVALID_OUTPUT" && code !== "TIMEOUT") throw err;
+        const message = err instanceof Error ? err.message : String(err);
+        const errUsage = extractErrorUsage(err);
+        this.metrics.push({
+          model: errUsage.model || modelId,
+          requestedModel:
+            errUsage.model && errUsage.model !== modelId ? modelId : undefined,
+          status: "failed",
+          durationMs: Date.now() - attemptStarted,
+          inputTokens: errUsage.inputTokens,
+          outputTokens: errUsage.outputTokens,
+          costUsd: errUsage.costUsd,
+          errorCode: code,
+          stage: this.options.stage,
+        });
+        console.error(
+          `[${new Date().toISOString()}] [LLM-ERROR] ${modelId} falló con reasoning=${effort} (${code}): ${message}. Reintentando sin reasoning...`,
+        );
+        onRetryStart();
         result = await callWithReasoning(
           { enabled: false, effort: "none" },
           options.timeoutMs ?? 90_000,
@@ -203,7 +254,7 @@ export class OpenRouterModel implements ModelAdapter {
 
     const errors: string[] = [];
     for (const modelId of this.models) {
-      const started = Date.now();
+      let attemptStarted = Date.now();
       let completion: GeneratedObjectCompletion<T> | undefined;
       console.log(
         `[${new Date().toISOString()}] [LLM] Invocando ${modelId} (${this.options.stage ?? "general"})...`,
@@ -214,6 +265,10 @@ export class OpenRouterModel implements ModelAdapter {
           messages,
           schema,
           options,
+          attemptStarted,
+          () => {
+            attemptStarted = Date.now();
+          },
         );
         if (options.validate) {
           try {
@@ -224,7 +279,7 @@ export class OpenRouterModel implements ModelAdapter {
             );
           }
         }
-        const durationMs = Date.now() - started;
+        const durationMs = Date.now() - attemptStarted;
         const effectiveModel = completion.model || modelId;
         this.metrics.push({
           model: effectiveModel,
@@ -246,7 +301,7 @@ export class OpenRouterModel implements ModelAdapter {
         this.metrics.push({
           model: completion?.model || modelId,
           status: "failed",
-          durationMs: Date.now() - started,
+          durationMs: Date.now() - attemptStarted,
           inputTokens: completion?.inputTokens ?? null,
           outputTokens: completion?.outputTokens ?? null,
           costUsd: completion?.costUsd ?? null,

@@ -24,7 +24,6 @@ export const ClientEvidenceSchema = z.object({
 });
 
 export type ClientEvidence = z.infer<typeof ClientEvidenceSchema>;
-export type ClientEvidenceData = ClientEvidence;
 
 export const SubmissionSchema = z.object({
   id: z.string().min(1),
@@ -40,8 +39,3 @@ export const SubmissionSchema = z.object({
 });
 
 export type Submission = z.infer<typeof SubmissionSchema>;
-export type IngestedBrief = Submission;
-
-export interface InputParser {
-  parse(submission: RawSubmission): Promise<IngestedBrief>;
-}
