@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import { OpenRouterModel } from "../../src/adapters/llm/openrouter.js";
 import { ExaResearchTool } from "../../src/adapters/search/exa.js";
 import type { StoryReview } from "../../src/domain/story-review.js";
+import { StoryboardSchema } from "../../src/domain/storyboard.js";
 import {
   ResearchAnswerPipeline,
   type ActivePipelineStage,
@@ -316,6 +317,121 @@ describe("StoryReview integration in ResearchAnswerPipeline & createResearchApp"
       );
       expect(html).toContain("Indicadores verificados");
       expect(html).not.toContain("Bloque sin unidad");
+    } finally {
+      await app.close();
+    }
+  });
+
+  it("no aborta con 502 ante claimId o sourceUrl desconocidos en el borrador inicial: repara en StoryReview y publica 200 OK con claimIds válidos si el defecto persiste", async () => {
+    const exaCounter = { calls: 0 };
+    const storytellingPrompts: string[] = [];
+
+    const app = await startTestApp({
+      tools: () => makeExaTool(exaCounter),
+      model: () =>
+        new OpenRouterModel({
+          apiKey: "test-or",
+          generateObjectFn: async ({ messages, schema, options }) => {
+            if (options.schemaName === "ResearchPlan") {
+              return { object: schema.parse(reviewPlanPayload), ...okMeta };
+            }
+            if (options.schemaName === "EvidenceSynthesis") {
+              return {
+                object: schema.parse(reviewSynthesisPayload),
+                ...okMeta,
+              };
+            }
+            if (options.schemaName === "Storyboard") {
+              storytellingPrompts.push(
+                messages.map((m) => m.content).join("\n"),
+              );
+              return {
+                object: schema.parse({
+                  narrative: {
+                    title: "Historia con grounding defectuoso",
+                    thesis: "El autoconsumo modera la demanda.",
+                    executiveTakeaway: "42,5 kWh medidos en 2025.",
+                    narrativeArc: "De la medición nacional al autoconsumo.",
+                  },
+                  scenes: [
+                    {
+                      id: "scene-ungrounded",
+                      title: "Escena con referencias inventadas",
+                      dimensionIds: ["consumo"],
+                      claimIds: ["c-inventado"],
+                      paragraphs: [
+                        {
+                          text: "Párrafo con referencia inventada que debe sanearse.",
+                          claimIds: ["c-inventado"],
+                        },
+                      ],
+                      takeaway: "Debe degradarse sin abortar con 502.",
+                      visual: {
+                        kind: "metric_grid",
+                        title: "Bloque con URL inventada",
+                        metrics: [
+                          {
+                            label: "Dato inventado",
+                            value: "99",
+                            unit: "kWh",
+                            period: "2025",
+                            figureKind: "measurement",
+                            isSingleSource: true,
+                            sourceUrl: "https://inventada.example/bad",
+                          },
+                        ],
+                      },
+                    },
+                  ],
+                }),
+                ...okMeta,
+              };
+            }
+
+            return {
+              object: schema.parse({
+                passed: true,
+                observations: [],
+                repairInstructions: [],
+              }),
+              ...okMeta,
+            };
+          },
+        }),
+    });
+
+    try {
+      const { jobId, job } = await submitAndWait(app.baseUrl, reviewBriefText);
+      expect(job.status).toBe("completed");
+      expect(exaCounter.calls).toBe(1);
+      expect(storytellingPrompts).toHaveLength(2);
+      expect(storytellingPrompts[1]).toContain("INSTRUCCIONES DE REPARACIÓN");
+      expect(storytellingPrompts[1]).toContain("c-inventado");
+      expect(storytellingPrompts[1]).toContain("https://inventada.example/bad");
+
+      const result = job.result as {
+        storyReview: StoryReview;
+        storyboard: {
+          scenes: {
+            id: string;
+            claimIds: string[];
+            paragraphs: { claimIds: string[] }[];
+            visual?: unknown;
+          }[];
+        };
+      };
+      expect(result.storyReview.repairAttempted).toBe(true);
+      expect(result.storyReview.deterministicPassed).toBe(false);
+      expect(result.storyReview.degradedSceneIds).toEqual(["scene-ungrounded"]);
+      expect(result.storyboard.scenes[0].visual).toBeUndefined();
+      expect(result.storyboard.scenes[0].claimIds).toEqual(["c1"]);
+      expect(result.storyboard.scenes[0].paragraphs[0].claimIds).toEqual([
+        "c1",
+      ]);
+      expect(StoryboardSchema.safeParse(result.storyboard).success).toBe(true);
+
+      const pageRes = await fetch(`${app.baseUrl}/r/${jobId}`);
+      expect(pageRes.status).toBe(200);
     } finally {
       await app.close();
     }

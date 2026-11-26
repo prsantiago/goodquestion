@@ -298,13 +298,16 @@ export class OpenRouterModel implements ModelAdapter {
       } catch (err) {
         const errorCode = classifyErrorCode(err);
         const message = err instanceof Error ? err.message : String(err);
+        const errUsage = extractErrorUsage(err);
+        const effectiveModel = completion?.model || errUsage.model || modelId;
         this.metrics.push({
-          model: completion?.model || modelId,
+          model: effectiveModel,
+          requestedModel: effectiveModel !== modelId ? modelId : undefined,
           status: "failed",
           durationMs: Date.now() - attemptStarted,
-          inputTokens: completion?.inputTokens ?? null,
-          outputTokens: completion?.outputTokens ?? null,
-          costUsd: completion?.costUsd ?? null,
+          inputTokens: completion?.inputTokens ?? errUsage.inputTokens,
+          outputTokens: completion?.outputTokens ?? errUsage.outputTokens,
+          costUsd: completion?.costUsd ?? errUsage.costUsd,
           errorCode,
           stage: this.options.stage,
         });

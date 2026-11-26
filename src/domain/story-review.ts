@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 export const StoryReviewIssueCodeSchema = z.enum([
+  "unknown_dimension_id",
   "unknown_claim_id",
   "unknown_source_url",
   "empty_visual_items",

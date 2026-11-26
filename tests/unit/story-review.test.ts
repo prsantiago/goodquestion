@@ -1,11 +1,15 @@
 import { describe, it, expect } from "vitest";
 import { OpenRouterModel } from "../../src/adapters/llm/openrouter.js";
-import type { Storyboard } from "../../src/domain/storyboard.js";
+import {
+  StoryboardSchema,
+  type Storyboard,
+} from "../../src/domain/storyboard.js";
 import { StoryReviewSchema } from "../../src/domain/story-review.js";
 import {
   reviewStory,
   validateStoryboardDeterministically,
 } from "../../src/orchestrator/story-review.js";
+import { sanitizeStoryboardSafely } from "../../src/orchestrator/story-review-validation.js";
 import {
   baseReviewNarrative,
   makeValidReviewStoryboard,
@@ -333,5 +337,26 @@ describe("reviewStory: revisión editorial, pasada única de reparación y degra
     expect(result.review.editorialObservations[0]?.category).toBe(
       "review_unavailable",
     );
+  });
+
+  it("sanitizeStoryboardSafely nunca emite claimIds vacíos y produce un Storyboard válido según StoryboardSchema", () => {
+    const broken = makeValidReviewStoryboard();
+    broken.scenes[0].dimensionIds = ["dim-inexistente"];
+    broken.scenes[0].claimIds = ["c-inventado"];
+    broken.scenes[0].paragraphs = [
+      { text: "Párrafo con claimId inventado.", claimIds: ["c-inventado"] },
+    ];
+
+    const { storyboard, degradedSceneIds } = sanitizeStoryboardSafely(
+      broken,
+      reviewEvidence,
+      reviewBrief,
+    );
+
+    expect(degradedSceneIds).toEqual(["scene-1"]);
+    expect(storyboard.scenes[0].dimensionIds).toEqual([]);
+    expect(storyboard.scenes[0].claimIds).toEqual(["c1"]);
+    expect(storyboard.scenes[0].paragraphs[0].claimIds).toEqual(["c1"]);
+    expect(StoryboardSchema.safeParse(storyboard).success).toBe(true);
   });
 });

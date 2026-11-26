@@ -1,15 +1,12 @@
 import { describe, it, expect } from "vitest";
-import {
-  OpenRouterModel,
-  DEFAULT_MODELS,
-} from "../../src/adapters/llm/openrouter.js";
+import { OpenRouterModel } from "../../src/adapters/llm/openrouter.js";
 import type { Submission } from "../../src/domain/brief.js";
 import type { EvidenceBase } from "../../src/domain/evidence.js";
+import { generateStoryboard } from "../../src/orchestrator/storytelling.js";
 import {
-  generateStoryboard,
-  StorytellingGroundingError,
-  validateStoryboardGrounding,
-} from "../../src/orchestrator/storytelling.js";
+  normalizeStoryboardGrounding,
+  validateStoryboardDeterministically,
+} from "../../src/orchestrator/story-review-validation.js";
 import type { Storyboard } from "../../src/domain/storyboard.js";
 
 const sampleBrief: Submission = {
@@ -132,7 +129,7 @@ const evidenceWithoutClient: EvidenceBase = {
 };
 
 describe("Storytelling orchestrator", () => {
-  it("genera Narrative y Storyboard vinculados a claimIds y sourceUrl reales", async () => {
+  it("genera Narrative y Storyboard y canonicaliza claimIds y sourceUrl válidos", async () => {
     const model = new OpenRouterModel({
       apiKey: "test-or",
       generateObjectFn: async ({ schema }) => ({
@@ -149,11 +146,11 @@ describe("Storytelling orchestrator", () => {
               id: "scene-1",
               title: "Medición 2025",
               dimensionIds: ["consumo"],
-              claimIds: ["c1"],
+              claimIds: ["C1", "[c1]"],
               paragraphs: [
                 {
                   text: "El consumo observado en 2025 fue 42,5 kWh.",
-                  claimIds: ["c1"],
+                  claimIds: ["C1"],
                 },
               ],
               takeaway: "Cifra observada en fuente única.",
@@ -168,7 +165,7 @@ describe("Storytelling orchestrator", () => {
                     period: "2025",
                     figureKind: "measurement",
                     isSingleSource: true,
-                    sourceUrl: "https://ree.es/consumo-2025",
+                    sourceUrl: "https://www.ree.es/consumo-2025/",
                     sourceTitle: "Informe REE 2025",
                   },
                 ],
@@ -190,16 +187,22 @@ describe("Storytelling orchestrator", () => {
 
     expect(storyboard.narrative.title).toBe("Evolución del consumo eléctrico");
     expect(storyboard.scenes).toHaveLength(1);
-    expect(storyboard.scenes[0].visual.kind).toBe("metric_grid");
+    expect(storyboard.scenes[0].claimIds).toEqual(["c1"]);
+    expect(storyboard.scenes[0].paragraphs[0].claimIds).toEqual(["c1"]);
+    expect(storyboard.scenes[0].visual?.kind).toBe("metric_grid");
+    if (storyboard.scenes[0].visual?.kind === "metric_grid") {
+      expect(storyboard.scenes[0].visual.metrics[0].sourceUrl).toBe(
+        "https://ree.es/consumo-2025",
+      );
+    }
   });
 
-  it("rechaza claimIds o sourceUrl inventados y activa el fallback del modelo", async () => {
+  it("no aborta con error en claimIds o sourceUrl desconocidos para que StoryReview los repare o degrade", async () => {
     const modelsTried: string[] = [];
     const model = new OpenRouterModel({
       apiKey: "test-or",
       generateObjectFn: async ({ model: modelId, schema }) => {
         modelsTried.push(modelId);
-        const bad = modelsTried.length === 1;
         return {
           object: schema.parse({
             narrative: {
@@ -213,11 +216,11 @@ describe("Storytelling orchestrator", () => {
                 id: "scene-1",
                 title: "Medición",
                 dimensionIds: ["consumo"],
-                claimIds: [bad ? "c-inventado" : "c1"],
+                claimIds: ["c-inventado"],
                 paragraphs: [
                   {
                     text: "Dato principal.",
-                    claimIds: [bad ? "c-inventado" : "c1"],
+                    claimIds: ["c-inventado"],
                   },
                 ],
                 takeaway: "Resumen.",
@@ -232,9 +235,7 @@ describe("Storytelling orchestrator", () => {
                       period: "2025",
                       figureKind: "measurement",
                       isSingleSource: true,
-                      sourceUrl: bad
-                        ? "https://inventada.example/bad"
-                        : "https://ree.es/consumo-2025",
+                      sourceUrl: "https://inventada.example/bad",
                     },
                   ],
                 },
@@ -254,11 +255,20 @@ describe("Storytelling orchestrator", () => {
       model,
     );
 
-    expect(modelsTried).toEqual([...DEFAULT_MODELS]);
-    expect(storyboard.scenes[0].paragraphs[0].claimIds).toEqual(["c1"]);
+    expect(modelsTried).toHaveLength(1);
+    expect(storyboard.scenes[0].claimIds).toEqual(["c-inventado"]);
+    const det = validateStoryboardDeterministically(
+      storyboard,
+      sampleEvidence,
+      sampleBrief,
+    );
+    expect(det.passed).toBe(false);
+    const codes = new Set(det.issues.map((i) => i.code));
+    expect(codes.has("unknown_claim_id")).toBe(true);
+    expect(codes.has("unknown_source_url")).toBe(true);
   });
 
-  it("rechaza client:submission en visual sin reescritura silenciosa cuando no hay Evidencia del Cliente", () => {
+  it("detecta client:submission en visual sin reescritura silenciosa cuando no hay Evidencia del Cliente", () => {
     const fabricatedClientStoryboard: Storyboard = {
       narrative: {
         title: "Evolución del consumo",
@@ -293,16 +303,21 @@ describe("Storytelling orchestrator", () => {
       ],
     };
 
-    expect(() =>
-      validateStoryboardGrounding(
-        fabricatedClientStoryboard,
-        evidenceWithoutClient,
-        briefWithoutClientEvidence,
-      ),
-    ).toThrow(StorytellingGroundingError);
+    const normalized = normalizeStoryboardGrounding(
+      fabricatedClientStoryboard,
+      evidenceWithoutClient,
+      briefWithoutClientEvidence,
+    );
+    const det = validateStoryboardDeterministically(
+      normalized,
+      evidenceWithoutClient,
+      briefWithoutClientEvidence,
+    );
+    expect(det.passed).toBe(false);
+    expect(det.issues.some((i) => i.code === "unknown_source_url")).toBe(true);
   });
 
-  it("rechaza dimensionIds desconocidos en Escenas con StorytellingGroundingError", () => {
+  it("detecta dimensionIds desconocidos en Escenas mediante validación determinista", () => {
     const badDimensionStoryboard: Storyboard = {
       narrative: {
         title: "Evolución del consumo",
@@ -337,12 +352,14 @@ describe("Storytelling orchestrator", () => {
       ],
     };
 
-    expect(() =>
-      validateStoryboardGrounding(
-        badDimensionStoryboard,
-        sampleEvidence,
-        sampleBrief,
-      ),
-    ).toThrow(StorytellingGroundingError);
+    const det = validateStoryboardDeterministically(
+      badDimensionStoryboard,
+      sampleEvidence,
+      sampleBrief,
+    );
+    expect(det.passed).toBe(false);
+    expect(det.issues.some((i) => i.code === "unknown_dimension_id")).toBe(
+      true,
+    );
   });
 });
