@@ -1,31 +1,21 @@
-import type { EvidenceBase } from "./evidence.js";
-import type { Storyboard } from "./storyboard.js";
+import { z } from "zod";
 
-export interface BuiltStoryArtifact {
-  storyId: string;
-  title: string;
-  html: string;
-  assets?: {
-    cssInline?: string;
-    jsInline?: string;
-  };
-  stats: {
-    sceneCount: number;
-    visualCount: number;
-    citationCount: number;
-    builtAt: Date;
-  };
-}
+export const BuiltStoryArtifactSchema = z.object({
+  storyId: z.string().min(1),
+  title: z.string().min(1),
+  html: z.string().min(1),
+  assets: z
+    .object({
+      cssInline: z.string().optional(),
+      jsInline: z.string().optional(),
+    })
+    .optional(),
+  stats: z.object({
+    sceneCount: z.number().int().nonnegative(),
+    visualCount: z.number().int().nonnegative(),
+    citationCount: z.number().int().nonnegative(),
+    builtAt: z.date(),
+  }),
+});
 
-export interface StoryBuilder {
-  build(
-    storyboard: Storyboard,
-    evidence: EvidenceBase,
-  ): Promise<BuiltStoryArtifact>;
-  reviseArtifact?(
-    storyboard: Storyboard,
-    artifact: BuiltStoryArtifact,
-    evidence: EvidenceBase,
-    revisions: import("./review.js").RevisionRequest[],
-  ): Promise<BuiltStoryArtifact>;
-}
+export type BuiltStoryArtifact = z.infer<typeof BuiltStoryArtifactSchema>;

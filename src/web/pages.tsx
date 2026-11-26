@@ -1,7 +1,24 @@
 import { useState } from "react";
-import type { ResearchAnswer } from "../orchestrator/research-answer.js";
+import { CLIENT_SOURCE_URL } from "../domain/evidence.js";
+import type {
+  PipelineStage,
+  ResearchAnswer,
+} from "../orchestrator/research-answer.js";
 import type { ResearchMetrics } from "../server/research-jobs.js";
 import { Button, Textarea, Card } from "./components.js";
+import { CitedParagraphs, SceneView } from "./scene-view.js";
+
+const STAGE_LABELS: Record<PipelineStage, string> = {
+  queued: "Recibiendo el encargo…",
+  planning: "Preparando el plan…",
+  researching: "Buscando y leyendo fuentes…",
+  synthesizing: "Contrastando la evidencia…",
+  storytelling: "Elaborando la narrativa y el storyboard…",
+  reviewing: "Revisando la historia y sus fuentes…",
+  saving: "Guardando la historia visual…",
+  completed: "Investigación completada.",
+  failed: "La investigación falló.",
+};
 
 const labels: Record<string, string> = {
   measurement: "Medición",
@@ -56,22 +73,16 @@ export function LandingPage() {
                 );
                 if (!statusResponse.ok)
                   throw new Error("No se pudo consultar la investigación.");
-                const job = await statusResponse.json();
+                const job = (await statusResponse.json()) as {
+                  status: PipelineStage;
+                  error?: string;
+                };
                 if (job.status === "completed") {
-                  window.location.assign(`/r/${data.jobId}`);
+                  window.location.assign(data.storyUrl ?? `/r/${data.jobId}`);
                   return;
                 }
                 if (job.status === "failed") throw new Error(job.error);
-                setStage(
-                  (
-                    {
-                      planning: "Preparando el plan…",
-                      researching: "Buscando y leyendo fuentes…",
-                      synthesizing: "Contrastando la evidencia…",
-                      verifying: "Comprobando afirmaciones y citas…",
-                    } as Record<string, string>
-                  )[job.status] ?? "Investigación en curso…",
-                );
+                setStage(STAGE_LABELS[job.status] ?? "Investigación en curso…");
                 await new Promise((resolve) => setTimeout(resolve, 1500));
               }
             } catch (err) {
@@ -123,29 +134,85 @@ export function AnswerPage({
   metrics?: ResearchMetrics;
 }) {
   const evidence = result.evidence;
+  const storyboard = result.storyboard;
+  const narrative = storyboard?.narrative;
   const sources = result.documents;
+  const sourceTitles = new Map(sources.map((s) => [s.url, s.title]));
+  const hasClientEvaluation =
+    evidence.clientEvidenceEvaluation.confirmedPoints.length > 0 ||
+    evidence.clientEvidenceEvaluation.contextualizedPoints.length > 0;
   return (
     <main className="shell answer">
       <header>
         <a className="brand" href="/">
-          GoodQuestion<span> / respuesta investigada</span>
+          GoodQuestion<span> / historia visual</span>
         </a>
       </header>
       <p className="eyebrow">{sources.length} documentos consultados</p>
-      <h1>{evidence.title}</h1>
+      <h1>{narrative?.title ?? evidence.title}</h1>
+      {narrative?.subtitle && <p className="lead">{narrative.subtitle}</p>}
       <p className="lead">{result.plan.coreQuestion}</p>
-      <section aria-label="Respuesta">
-        {evidence.answer.map((p, i) => (
-          <p className="answer-paragraph" key={i}>
-            {p.text}{" "}
-            {p.claimIds.map((id) => (
-              <a className="citation" href={`#${id}`} key={id}>
-                [{evidence.claims.findIndex((c) => c.id === id) + 1}]
-              </a>
-            ))}
-          </p>
-        ))}
-      </section>
+      {narrative?.thesis && (
+        <Card>
+          <p className="eyebrow">Tesis central</p>
+          <p className="answer-paragraph">{narrative.thesis}</p>
+        </Card>
+      )}
+      {storyboard?.scenes.length ? (
+        <section aria-label="Escenas de la historia visual">
+          {storyboard.scenes.map((scene) => (
+            <SceneView
+              key={scene.id}
+              scene={scene}
+              claims={evidence.claims}
+              sourceTitles={sourceTitles}
+            />
+          ))}
+        </section>
+      ) : (
+        <section aria-label="Respuesta">
+          <CitedParagraphs
+            paragraphs={evidence.answer}
+            claims={evidence.claims}
+          />
+        </section>
+      )}
+      {narrative?.executiveTakeaway && (
+        <Card>
+          <p className="eyebrow">Conclusión ejecutiva</p>
+          <p className="answer-paragraph">{narrative.executiveTakeaway}</p>
+        </Card>
+      )}
+      {hasClientEvaluation && (
+        <Card>
+          <h2>Contraste con Evidencia del Cliente</h2>
+          {evidence.clientEvidenceEvaluation.confirmedPoints.length > 0 && (
+            <>
+              <h3>Puntos confirmados</h3>
+              <ul>
+                {evidence.clientEvidenceEvaluation.confirmedPoints.map(
+                  (pt, i) => (
+                    <li key={i}>{pt}</li>
+                  ),
+                )}
+              </ul>
+            </>
+          )}
+          {evidence.clientEvidenceEvaluation.contextualizedPoints.length >
+            0 && (
+            <>
+              <h3>Puntos contextualizados</h3>
+              <ul>
+                {evidence.clientEvidenceEvaluation.contextualizedPoints.map(
+                  (pt, i) => (
+                    <li key={i}>{pt}</li>
+                  ),
+                )}
+              </ul>
+            </>
+          )}
+        </Card>
+      )}
       <Card>
         <h2>Evidencia que respalda la respuesta</h2>
         {evidence.claims.map((c, i) => (
@@ -170,7 +237,7 @@ export function AnswerPage({
             {c.citations.map((ref, j) => (
               <blockquote key={j}>
                 <p>“{ref.quote}”</p>
-                {ref.sourceUrl === "client:submission" ? (
+                {ref.sourceUrl === CLIENT_SOURCE_URL ? (
                   <cite>Datos del cliente · sin verificación externa</cite>
                 ) : (
                   <cite>

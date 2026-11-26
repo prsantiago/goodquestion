@@ -1,0 +1,232 @@
+import { z } from "zod";
+import type { Submission } from "../domain/brief.js";
+import type { EvidenceBase, SourceReference } from "../domain/evidence.js";
+import {
+  DimensionSchema,
+  PremiseAnalysisSchema,
+  SearchDirectiveSchema,
+  type ResearchPlan,
+} from "../domain/plan.js";
+import {
+  AnswerParagraphSchema,
+  CLIENT_SOURCE_URL,
+  ClaimSchema,
+  DisagreementSchema,
+  FigureSchema,
+} from "../domain/evidence.js";
+import { hasClientEvidence } from "./source-verification.js";
+
+const MAX_CLIENT_EVIDENCE_ITEMS = 10;
+const MAX_SYNTHESIS_SOURCES = 20;
+const MAX_HIGHLIGHTS_PER_SOURCE = 5;
+const MAX_HIGHLIGHT_CHARS = 1200;
+const MAX_PROMPT_CHARS = 32000;
+
+export const PlanningOutputSchema = z.object({
+  coreQuestion: z.string().min(1),
+  premiseAnalysis: PremiseAnalysisSchema,
+  dimensions: z.array(DimensionSchema).min(1),
+  searchDirectives: z.array(SearchDirectiveSchema).min(1),
+});
+
+export type PlanningOutput = z.infer<typeof PlanningOutputSchema>;
+
+const SynthesisFigureSchema = FigureSchema.omit({
+  isProjection: true,
+  isSingleSource: true,
+});
+
+const SynthesisClaimSchema = ClaimSchema.omit({
+  isClientProvided: true,
+  isSingleSource: true,
+  sourceIndependence: true,
+  figures: true,
+  supportingSourceUrls: true,
+  citations: true,
+}).extend({
+  supportingSourceUrls: z.array(z.string().min(1)).min(1),
+  citations: ClaimSchema.shape.citations.min(1),
+  figures: z.array(SynthesisFigureSchema),
+});
+
+const SynthesisDisagreementSchema = DisagreementSchema.extend({
+  positionA: DisagreementSchema.shape.positionA.omit({ figures: true }),
+  positionB: DisagreementSchema.shape.positionB.omit({ figures: true }),
+});
+
+export const SynthesisOutputSchema = z.object({
+  title: z.string().min(1),
+  claims: z.array(SynthesisClaimSchema),
+  disagreements: z.array(SynthesisDisagreementSchema),
+  answer: z.array(AnswerParagraphSchema).min(1),
+  clientEvidenceEvaluation: z.object({
+    confirmedPoints: z.array(z.string()),
+    contextualizedPoints: z.array(z.string()),
+  }),
+  unresolvedGaps: z.array(z.string()),
+  premiseVerdict: z.enum(["confirmed", "refuted", "nuanced"]),
+  verdictRationale: z.string(),
+});
+
+export type SynthesisOutput = z.infer<typeof SynthesisOutputSchema>;
+
+export function buildPlanningPrompt(submission: Submission): string {
+  const clientItems = submission.clientEvidence.slice(
+    0,
+    MAX_CLIENT_EVIDENCE_ITEMS,
+  );
+  const clientSummary = clientItems.length
+    ? clientItems
+        .map((c) => `- [${c.id}] (${c.format}): ${c.rawSnippet.slice(0, 400)}`)
+        .join("\n")
+    : "Ninguna";
+
+  return [
+    "# PLANIFICACIÓN DE INVESTIGACIÓN",
+    "Analiza el encargo del usuario, cuestiona la premisa si procede y define entre 3 y 5 dimensiones ortogonales con 1 directiva de búsqueda web por dimensión (máximo 5 directivas en total).",
+    "",
+    `Pregunta principal: ${submission.primaryQuestion}`,
+    submission.targetAudience
+      ? `Audiencia objetivo: ${submission.targetAudience}`
+      : "",
+    submission.geographicScope
+      ? `Ámbito geográfico: ${submission.geographicScope}`
+      : "",
+    submission.temporalScope
+      ? `Ámbito temporal: ${submission.temporalScope}`
+      : "",
+    `Encargo completo:\n${submission.rawText.slice(0, 4000)}`,
+    `Evidencia del cliente:\n${clientSummary}`,
+  ]
+    .filter(Boolean)
+    .join("\n")
+    .slice(0, MAX_PROMPT_CHARS);
+}
+
+export function buildSynthesisPrompt(
+  submission: Submission,
+  plan: ResearchPlan,
+  sources: SourceReference[],
+): string {
+  const formattedSources = sources
+    .slice(0, MAX_SYNTHESIS_SOURCES)
+    .map((src, idx) => {
+      const highlights = (src.highlights ?? [])
+        .slice(0, MAX_HIGHLIGHTS_PER_SOURCE)
+        .map((h) => `  > ${h.slice(0, MAX_HIGHLIGHT_CHARS)}`)
+        .join("\n");
+      return `[Fuente ${idx + 1}] ${src.title}\nURL: ${src.url}\nDominio: ${src.domain}\nFragmentos:\n${highlights || "  (sin fragmentos)"}`;
+    })
+    .join("\n\n");
+
+  const clientAvailable = hasClientEvidence(submission);
+  const clientItems = submission.clientEvidence.slice(
+    0,
+    MAX_CLIENT_EVIDENCE_ITEMS,
+  );
+  const clientBlock = clientAvailable
+    ? clientItems
+        .map(
+          (c) =>
+            `[${CLIENT_SOURCE_URL} | ${c.id}] ${c.rawSnippet.slice(0, 600)}`,
+        )
+        .join("\n")
+    : "Sin evidencia del cliente.";
+
+  const dimensionsBlock = plan.dimensions
+    .map((d) => `- ${d.id}: ${d.name} (${d.description})`)
+    .join("\n");
+
+  return [
+    "# SÍNTESIS Y VERIFICACIÓN DE EVIDENCIA EN UN PASO",
+    clientAvailable
+      ? `Sintetiza la evidencia en español (entre 5 y 10 afirmaciones clave, con IDs secuenciales 'c1', 'c2', 'c3', ...) usando ÚNICAMENTE las URLs exactas de las fuentes consultadas (copiar carácter por carácter) o '${CLIENT_SOURCE_URL}' para datos propios del cliente.`
+      : `Sintetiza la evidencia en español (entre 5 y 10 afirmaciones clave, con IDs secuenciales 'c1', 'c2', 'c3', ...) usando ÚNICAMENTE las URLs exactas de las fuentes consultadas (copiar carácter por carácter). No uses '${CLIENT_SOURCE_URL}'.`,
+    "Extrae siempre en 'figures' las cifras, porcentajes, tamaños muestrales o plazos presentes en los fragmentos de las fuentes.",
+    "En 'answer', cada párrafo debe referenciar únicamente 'claimIds' que hayas definido en el array 'claims'.",
+    "Clasifica cada cifra explícitamente como 'measurement' (medición observada) o 'projection' (proyección futura).",
+    "Incluye en 'disagreements' solo desacuerdos reales entre fuentes consultadas con URLs válidas (si no hay desacuerdos reales, devuelve []).",
+    "",
+    `Pregunta central: ${plan.coreQuestion}`,
+    `Dimensiones:\n${dimensionsBlock}`,
+    "",
+    `Evidencia del cliente:\n${clientBlock}`,
+    "",
+    `Fuentes consultadas (Exa highlights):\n${formattedSources}`,
+  ]
+    .join("\n")
+    .slice(0, MAX_PROMPT_CHARS);
+}
+
+export function buildStorytellingPrompt(
+  evidence: EvidenceBase,
+  submission?: Submission,
+  repairInstructions?: string[],
+): string {
+  const claimsBlock = evidence.claims
+    .slice(0, 30)
+    .map((c) => {
+      const figs = c.figures
+        .slice(0, 5)
+        .map(
+          (f) =>
+            `${f.metricName}=${f.value} ${f.unit ?? ""} (${f.timeframe ?? "s/f"}, ${f.kind}, singleSource=${f.isSingleSource}, url=${f.sourceUrl})`,
+        )
+        .join("; ");
+      return `- [${c.id}] (${c.category}, singleSource=${c.isSingleSource}, urls=${c.supportingSourceUrls.join(",")}): ${c.statement}${figs ? ` | Cifras: ${figs}` : ""}`;
+    })
+    .join("\n");
+
+  const disagreementsBlock = evidence.disagreements
+    .slice(0, 10)
+    .map(
+      (d) =>
+        `- ${d.topic}: A(${d.positionA.sourceUrl}: ${d.positionA.claim}) vs B(${d.positionB.sourceUrl}: ${d.positionB.claim})`,
+    )
+    .join("\n");
+
+  const sourcesBlock = evidence.sources
+    .slice(0, MAX_SYNTHESIS_SOURCES)
+    .map((s) => `- ${s.title} (${s.url})`)
+    .join("\n");
+
+  const clientAvailable = hasClientEvidence(submission, evidence);
+  const dimensionsBlock = evidence.plan.dimensions
+    .map((d) => `- ${d.id}: ${d.name}`)
+    .join("\n");
+
+  return [
+    "# STORYTELLING Y STORYBOARD POR ESCENAS",
+    "Transforma la evidencia verificada en una Narrativa (con title, thesis, executiveTakeaway y narrativeArc) y un Storyboard de Escenas en español orientados a la audiencia.",
+    "Cada Escena debe incluir dimensionIds válidos del plan, claimIds y párrafos que citen únicamente claimIds existentes en la evidencia.",
+    clientAvailable
+      ? "Cada Escena debe elegir un bloque 'visual' (metric_grid, bar_comparison, timeline_evolution, disagreement_split) con sourceUrl reales de las fuentes o 'client:submission' si es dato del cliente."
+      : "Cada Escena debe elegir un bloque 'visual' (metric_grid, bar_comparison, timeline_evolution, disagreement_split) usando ÚNICAMENTE las URLs exactas listadas en 'Fuentes válidas' (NUNCA uses 'client:submission').",
+    "Distingue siempre 'measurement' vs 'projection', marca isSingleSource y conserva unidades explícitas.",
+    "",
+    `Título sugerido: ${evidence.title}`,
+    `Pregunta central: ${evidence.plan.coreQuestion}`,
+    submission?.targetAudience
+      ? `Audiencia objetivo: ${submission.targetAudience}`
+      : "",
+    `Veredicto de premisa (${evidence.coverageSummary.premiseVerdict}): ${evidence.coverageSummary.verdictRationale}`,
+    "",
+    `Dimensiones válidas:\n${dimensionsBlock}`,
+    "",
+    `Afirmaciones verificadas:\n${claimsBlock || "Ninguna"}`,
+    disagreementsBlock ? `\nDesacuerdos:\n${disagreementsBlock}` : "",
+    `\nFuentes válidas:\n${sourcesBlock || "Ninguna"}`,
+    clientAvailable
+      ? `\nFuente válida para datos propios del cliente: ${CLIENT_SOURCE_URL}`
+      : "",
+    repairInstructions?.length
+      ? `\n# INSTRUCCIONES DE REPARACIÓN (STORY REVIEW)\nCorrige obligatoriamente los siguientes defectos detectados en la revisión previa:\n${repairInstructions
+          .slice(0, 15)
+          .map((item) => `- ${item.slice(0, 500)}`)
+          .join("\n")}`
+      : "",
+  ]
+    .filter(Boolean)
+    .join("\n")
+    .slice(0, MAX_PROMPT_CHARS);
+}

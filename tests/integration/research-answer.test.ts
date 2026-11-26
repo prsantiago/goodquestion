@@ -1,350 +1,509 @@
 import { describe, it, expect } from "vitest";
-import type { AddressInfo } from "node:net";
-import { createResearchApp } from "../../src/server/research-app.js";
-import { OpenRouterModel } from "../../src/adapters/llm/openrouter.js";
-import { ExaResearchTool } from "../../src/adapters/search/exa.js";
-import { mkdtemp, readFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readFile } from "node:fs/promises";
 import { join } from "node:path";
+import {
+  OpenRouterModel,
+  DEFAULT_MODELS,
+} from "../../src/adapters/llm/openrouter.js";
+import { ExaResearchTool } from "../../src/adapters/search/exa.js";
+import { startTestApp, submitAndWait } from "./helpers.js";
 
-describe("Encargo → respuesta investigada", () => {
-  it.each([
-    {
-      rejectAudit: false,
-      corruptCitation: false,
-      selectedPassage: true,
-      invalidPassage: true,
+function makeStoryboard(title: string) {
+  return {
+    narrative: {
+      title,
+      thesis: "El autoconsumo modera la demanda.",
+      executiveTakeaway: "42,5 kWh verificados.",
+      narrativeArc: "De la medición nacional al autoconsumo doméstico.",
     },
-    { rejectAudit: false, corruptCitation: false, selectedPassage: true },
-    { rejectAudit: false, corruptCitation: false, qualifiedIssues: true },
-    { rejectAudit: false, corruptCitation: true, corruptBoth: true },
-    { rejectAudit: false, corruptCitation: false, clientOnlyDimension: true },
-    { rejectAudit: false, corruptCitation: false, percentFigure: true },
-    { rejectAudit: false, corruptCitation: false, percentFigure: false },
-    { rejectAudit: false, corruptCitation: true },
-    { rejectAudit: true, corruptCitation: false },
-  ])(
-    "conserva el encargo y comprueba su respaldo (%j)",
-    async ({
-      rejectAudit,
-      corruptCitation,
-      percentFigure,
-      clientOnlyDimension,
-      corruptBoth,
-      qualifiedIssues,
-      selectedPassage,
-      invalidPassage,
-    }) => {
-      const brief =
-        "¿Cómo cambia el consumo?\nAudiencia: vecinos\nÁmbito: España\nCliente: consumo propio 18 kWh.\nAño,Consumo\n2025,18";
-      const sourceText = percentFigure
-        ? "El consumo observado en 2025 fue 42,5 %. Los datos propios no se verifican mediante el informe."
-        : "El consumo observado fue 42,5 kWh en 2025. Los datos propios no se verifican mediante el informe.";
-      const source = "https://example.org/consumo";
-      const seen: string[] = [];
-      let calls = 0;
-      const model = new OpenRouterModel({
-        apiKey: "test",
-        invoke: async (_id, messages) => {
-          seen.push(messages.map((m) => m.content).join("\n"));
-          const call = calls++;
-          if (seen.at(-1)!.includes("Verify research grounding,"))
+    scenes: [
+      {
+        id: "scene-1",
+        title: "Consumo observado",
+        dimensionIds: ["consumo"],
+        claimIds: ["c1"],
+        paragraphs: [{ text: "42,5 kWh observados.", claimIds: ["c1"] }],
+        takeaway: "Dato verificado.",
+        visual: {
+          kind: "metric_grid" as const,
+          title: "Cifras clave",
+          metrics: [
+            {
+              label: "Consumo observado",
+              value: "42.5",
+              unit: "kWh",
+              period: "2025",
+              figureKind: "measurement" as const,
+              isSingleSource: false,
+              sourceUrl: "https://ree.es/consumo-2025",
+            },
+          ],
+        },
+      },
+    ],
+  };
+}
+
+describe("createResearchApp: Encargo → Plan → Exa highlights → Síntesis + SourceVerification", () => {
+  const brief = [
+    "¿Cómo evoluciona el consumo eléctrico residencial en España?",
+    "Audiencia: comité técnico",
+    "Ámbito: España, 2024-2026",
+    "Cliente: consumo propio 18 kWh.",
+    "Año,Consumo",
+    "2025,18",
+  ].join("\n");
+
+  const validPlan = {
+    coreQuestion:
+      "¿Cómo evoluciona el consumo eléctrico residencial en España?",
+    premiseAnalysis: {
+      statement: "El consumo residencial sube de forma uniforme.",
+      isQuestionable: true,
+      counterHypothesis: "El autoconsumo modera la demanda neta en red.",
+    },
+    dimensions: [
+      {
+        id: "consumo",
+        name: "Consumo observado",
+        description: "Medición histórica y proyecciones",
+        keyQuestions: ["¿Cuál fue la variación en 2025?"],
+        premisePitfalls: [],
+      },
+      {
+        id: "hogar",
+        name: "Autoconsumo doméstico",
+        description: "Datos aportados por el cliente y cobertura externa",
+        keyQuestions: ["¿Cómo se compara con los 18 kWh del cliente?"],
+        premisePitfalls: [],
+      },
+    ],
+    searchDirectives: [
+      {
+        id: "s1",
+        dimensionId: "consumo",
+        query: "consumo electrico residencial españa 2025",
+        intent: "official_statistics" as const,
+        rationale: "Obtener medición oficial",
+      },
+    ],
+  };
+
+  it("ejecuta el pipeline secuencial con Exa highlights, calcula isSingleSource y publica en /r/:id", async () => {
+    const exaRequests: unknown[] = [];
+    const app = await startTestApp({
+      tools: () =>
+        new ExaResearchTool({
+          apiKey: "test-exa",
+          fetchFn: async (_url, init) => {
+            exaRequests.push(JSON.parse(init!.body as string));
+            return new Response(
+              JSON.stringify({
+                results: [
+                  {
+                    url: "https://ree.es/consumo-2025",
+                    title: "Informe REE 2025",
+                    publishedDate: "2025-11-01",
+                    highlights: ["El consumo observado en 2025 fue 42,5 kWh."],
+                  },
+                  {
+                    url: "https://cnmc.es/proyeccion-2026",
+                    title: "CNMC Proyección 2026",
+                    publishedDate: "2025-12-01",
+                    highlights: [
+                      "La proyección para 2026 estima 40,0 kWh en hogares.",
+                    ],
+                  },
+                ],
+                costDollars: { total: 0.005 },
+              }),
+            );
+          },
+        }),
+      model: () =>
+        new OpenRouterModel({
+          apiKey: "test-or",
+          generateObjectFn: async ({ schema, options }) => {
+            if (options.schemaName === "ResearchPlan") {
+              return {
+                object: schema.parse(validPlan),
+                inputTokens: 20,
+                outputTokens: 30,
+                costUsd: 0.001,
+              };
+            }
+            if (options.schemaName === "StoryReview") {
+              return {
+                object: schema.parse({
+                  passed: true,
+                  observations: [],
+                  repairInstructions: [],
+                }),
+                inputTokens: 15,
+                outputTokens: 15,
+                costUsd: 0.001,
+              };
+            }
+            if (options.schemaName === "Storyboard") {
+              return {
+                object: schema.parse(
+                  makeStoryboard("Evolución del consumo residencial"),
+                ),
+                inputTokens: 25,
+                outputTokens: 35,
+                costUsd: 0.001,
+              };
+            }
             return {
-              text: JSON.stringify({
-                checks: [
+              object: schema.parse({
+                title: "Evolución del consumo residencial",
+                claims: [
                   {
-                    claimId: "c1",
-                    sourceIndependence: "single_origin",
-                    supported: !rejectAudit,
-                    reason: rejectAudit
-                      ? "La afirmación excede el alcance de la cita."
-                      : "La medición aparece en el informe.",
-                  },
-                  {
-                    claimId: "c2",
-                    sourceIndependence: "single_origin",
-                    supported: true,
-                    reason: "Procedencia del cliente identificada.",
-                  },
-                ],
-                answerSupported: !rejectAudit,
-                issues: rejectAudit
-                  ? ["Conclusión sin soporte"]
-                  : qualifiedIssues
-                    ? [
-                        "Sin corroboración independiente; limitación reconocida en la respuesta.",
-                      ]
-                    : [],
-                coverage: [
-                  {
+                    id: "c1",
                     dimensionId: "consumo",
-                    status: "partial",
-                    rationale: "Solo se conoce una medición.",
-                    gaps: ["Falta una medición comparable anterior."],
+                    statement: "El consumo observado fue 42,5 kWh en 2025.",
+                    supportingSourceUrls: [
+                      "https://ree.es/consumo-2025",
+                      "https://cnmc.es/proyeccion-2026",
+                    ],
+                    citations: [
+                      {
+                        sourceUrl: "https://ree.es/consumo-2025",
+                        quote: "El consumo observado en 2025 fue 42,5 kWh.",
+                      },
+                    ],
+                    figures: [
+                      {
+                        id: "f1",
+                        metricName: "Consumo observado",
+                        value: 42.5,
+                        unit: "kWh",
+                        timeframe: "2025",
+                        kind: "measurement",
+                        sourceUrl: "https://ree.es/consumo-2025",
+                        sourceName: "REE",
+                      },
+                    ],
+                    category: "measurement",
+                    confidence: "high",
                   },
                   {
+                    id: "c2",
                     dimensionId: "hogar",
-                    status: "uncovered",
-                    rationale: "Solo hay datos del cliente.",
-                    gaps: ["Sin verificación externa de datos domésticos."],
+                    statement: "El cliente aporta 18 kWh en 2025.",
+                    supportingSourceUrls: ["client:submission"],
+                    citations: [
+                      {
+                        sourceUrl: "client:submission",
+                        quote: "Cliente: consumo propio 18 kWh.",
+                      },
+                    ],
+                    figures: [
+                      {
+                        id: "f2",
+                        metricName: "Consumo propio",
+                        value: 18,
+                        unit: "kWh",
+                        timeframe: "2025",
+                        kind: "measurement",
+                        sourceUrl: "client:submission",
+                        sourceName: "Encargo",
+                      },
+                    ],
+                    category: "client_data",
+                    confidence: "moderate",
                   },
                 ],
-                contrast: {
-                  adequate: false,
-                  gaps: ["La evolución del consumo no ha podido contrastarse."],
+                disagreements: [],
+                answer: [
+                  {
+                    text: "El consumo externo fue 42,5 kWh frente a los 18 kWh del cliente.",
+                    claimIds: ["c1", "c2"],
+                  },
+                ],
+                clientEvidenceEvaluation: {
+                  confirmedPoints: [],
+                  contextualizedPoints: ["18 kWh es dato propio del cliente."],
                 },
+                unresolvedGaps: [],
+                premiseVerdict: "nuanced",
+                verdictRationale: "Falta cobertura externa en autoconsumo.",
+              }),
+              inputTokens: 40,
+              outputTokens: 60,
+              costUsd: 0.002,
+            };
+          },
+        }),
+    });
+
+    try {
+      const { jobId, job } = await submitAndWait(app.baseUrl, brief);
+      expect(job.status).toBe("completed");
+      expect(exaRequests).toEqual([
+        {
+          query: "consumo electrico residencial españa 2025",
+          type: "auto",
+          numResults: 5,
+          contents: { highlights: true },
+        },
+      ]);
+
+      const result = job.result as {
+        evidence: {
+          claims: { id: string; isSingleSource: boolean }[];
+          unresolvedGaps: string[];
+        };
+      };
+      expect(result.evidence.claims[0].isSingleSource).toBe(false);
+      expect(result.evidence.claims[1].isSingleSource).toBe(true);
+      expect(
+        result.evidence.unresolvedGaps.some((g) =>
+          g.includes("Autoconsumo doméstico"),
+        ),
+      ).toBe(true);
+
+      const pageRes = await fetch(`${app.baseUrl}/r/${jobId}`);
+      expect(pageRes.status).toBe(200);
+      expect(pageRes.headers.get("x-robots-tag")).toBe("noindex, nofollow");
+      const html = await pageRes.text();
+      expect(html).toContain("Evolución del consumo residencial");
+      expect(html).toContain("42.5 kWh");
+      expect(html).toContain("Datos del cliente · sin verificación externa");
+
+      const persisted = JSON.parse(
+        await readFile(join(app.evidenceDir, `${jobId}.json`), "utf8"),
+      ) as { status: string };
+      expect(persisted.status).toBe("completed");
+    } finally {
+      await app.close();
+    }
+  });
+
+  it("activa el fallback del modelo cuando SourceVerification rechaza una sourceUrl inventada", async () => {
+    const synthesisModels: string[] = [];
+    const app = await startTestApp({
+      tools: () =>
+        new ExaResearchTool({
+          apiKey: "test-exa",
+          fetchFn: async () =>
+            new Response(
+              JSON.stringify({
+                results: [
+                  {
+                    url: "https://ree.es/consumo-2025",
+                    title: "Informe REE 2025",
+                    highlights: ["El consumo observado fue 42,5 kWh."],
+                  },
+                ],
+              }),
+            ),
+        }),
+      model: () =>
+        new OpenRouterModel({
+          apiKey: "test-or",
+          generateObjectFn: async ({ model: modelId, schema, options }) => {
+            if (options.schemaName === "ResearchPlan") {
+              return {
+                object: schema.parse(validPlan),
+                inputTokens: 10,
+                outputTokens: 10,
+                costUsd: 0.001,
+              };
+            }
+            if (options.schemaName === "StoryReview") {
+              return {
+                object: schema.parse({
+                  passed: true,
+                  observations: [],
+                  repairInstructions: [],
+                }),
+                inputTokens: 10,
+                outputTokens: 10,
+                costUsd: 0.001,
+              };
+            }
+            if (options.schemaName === "Storyboard") {
+              return {
+                object: schema.parse(
+                  makeStoryboard("Consumo verificado tras fallback"),
+                ),
+                inputTokens: 10,
+                outputTokens: 15,
+                costUsd: 0.001,
+              };
+            }
+            synthesisModels.push(modelId);
+            const sourceUrl =
+              synthesisModels.length === 1
+                ? "https://inventada.example/hallucinated"
+                : "https://ree.es/consumo-2025";
+            return {
+              object: schema.parse({
+                title: "Consumo verificado tras fallback",
+                claims: [
+                  {
+                    id: "c1",
+                    dimensionId: "consumo",
+                    statement: "El consumo observado fue 42,5 kWh.",
+                    supportingSourceUrls: [sourceUrl],
+                    citations: [{ sourceUrl, quote: "42,5 kWh" }],
+                    figures: [],
+                    category: "measurement",
+                    confidence: "high",
+                  },
+                ],
+                disagreements: [],
+                answer: [{ text: "42,5 kWh observados.", claimIds: ["c1"] }],
+                clientEvidenceEvaluation: {
+                  confirmedPoints: [],
+                  contextualizedPoints: [],
+                },
+                unresolvedGaps: [],
+                premiseVerdict: "confirmed",
+                verdictRationale: "Verificado tras fallback.",
+              }),
+              inputTokens: 15,
+              outputTokens: 20,
+              costUsd: 0.001,
+            };
+          },
+        }),
+    });
+
+    try {
+      const { job } = await submitAndWait(app.baseUrl, brief);
+      expect(job.status).toBe("completed");
+      expect(synthesisModels).toEqual([...DEFAULT_MODELS]);
+      const metrics = job.metrics as {
+        models: { model: string; status: string; errorCode?: string }[];
+      };
+      expect(
+        metrics.models.some(
+          (m) =>
+            m.model === DEFAULT_MODELS[0] &&
+            m.status === "failed" &&
+            m.errorCode === "INVALID_OUTPUT",
+        ),
+      ).toBe(true);
+    } finally {
+      await app.close();
+    }
+  });
+
+  it("falla de forma observable si todos los modelos incumplen SourceVerification", async () => {
+    const app = await startTestApp({
+      tools: () =>
+        new ExaResearchTool({
+          apiKey: "test-exa",
+          fetchFn: async () =>
+            new Response(
+              JSON.stringify({
+                results: [
+                  {
+                    url: "https://ree.es/consumo-2025",
+                    title: "Informe REE 2025",
+                    highlights: ["El consumo observado fue 42,5 kWh."],
+                  },
+                ],
+              }),
+            ),
+        }),
+      model: () =>
+        new OpenRouterModel({
+          apiKey: "test-or",
+          generateObjectFn: async ({ schema, options }) => {
+            if (options.schemaName === "ResearchPlan") {
+              return {
+                object: schema.parse(validPlan),
+                inputTokens: 10,
+                outputTokens: 10,
+                costUsd: 0.001,
+              };
+            }
+            return {
+              object: schema.parse({
+                title: "Inválido",
+                claims: [
+                  {
+                    id: "c1",
+                    dimensionId: "consumo",
+                    statement: "Dato sin fuente real",
+                    supportingSourceUrls: ["https://falsa.example/nope"],
+                    citations: [
+                      {
+                        sourceUrl: "https://falsa.example/nope",
+                        quote: "Inventada",
+                      },
+                    ],
+                    figures: [],
+                    category: "measurement",
+                    confidence: "high",
+                  },
+                ],
+                disagreements: [],
+                answer: [{ text: "No válido.", claimIds: ["c1"] }],
+                clientEvidenceEvaluation: {
+                  confirmedPoints: [],
+                  contextualizedPoints: [],
+                },
+                unresolvedGaps: [],
+                premiseVerdict: "nuanced",
+                verdictRationale: "No válido.",
               }),
               inputTokens: 10,
               outputTokens: 10,
-              costUsd: 0,
+              costUsd: 0.001,
             };
-          const output =
-            call === 0
-              ? {
-                  coreQuestion: "¿Cómo cambia el consumo?",
-                  premiseAnalysis: {
-                    statement: "El consumo cambia",
-                    isQuestionable: true,
-                    counterHypothesis: "Depende del periodo",
-                  },
-                  dimensions: [
-                    {
-                      id: "consumo",
-                      name: "Consumo",
-                      description: "Mediciones comparables",
-                      keyQuestions: [
-                        "Consumo en 2025",
-                        "Cambio frente al año anterior",
-                      ],
-                      premisePitfalls: ["Unidades"],
-                    },
-                    {
-                      id: "hogar",
-                      name: "Consumo",
-                      description: "Mediciones del hogar",
-                      keyQuestions: ["Verificar datos domésticos"],
-                      premisePitfalls: ["Procedencia"],
-                    },
-                  ],
-                  searchDirectives: [
-                    {
-                      id: "s1",
-                      dimensionId: "consumo",
-                      query: "consumo 2025 informe",
-                      intent: "official_statistics",
-                      rationale: "Contrastar el dato",
-                    },
-                    {
-                      id: "s2",
-                      dimensionId: "hogar",
-                      query: "consumo hogares 2025",
-                      intent: "client_data_verification",
-                      rationale: "Comprobar comparabilidad",
-                    },
-                  ],
-                }
-              : {
-                  title: "Consumo observado y datos propios",
-                  claims: [
-                    {
-                      id: "c1",
-                      dimensionId: "consumo",
-                      statement: "El informe mide 42,5 kWh en 2025.",
-                      category: "measurement",
-                      citations: [
-                        {
-                          sourceUrl: source,
-                          quote:
-                            corruptCitation &&
-                            (call === 1 || (corruptBoth && call === 2))
-                              ? "La cifra inventada fue 99 kWh."
-                              : "El consumo observado fue 42,5 kWh en 2025.",
-                        },
-                      ],
-                      figures: [
-                        {
-                          metricName: "Consumo",
-                          value: "42.5",
-                          unit: "kWh",
-                          timeframe: "2025",
-                          kind: "measurement",
-                          sourceUrl: source,
-                          quote: "El consumo observado fue 42,5 kWh en 2025.",
-                        },
-                      ],
-                    },
-                    {
-                      id: "c2",
-                      dimensionId: "hogar",
-                      statement:
-                        "El cliente aporta 18 kWh sin verificación externa.",
-                      category: "client_data",
-                      citations: [
-                        {
-                          sourceUrl: "client:submission",
-                          quote: "consumo propio 18 kWh",
-                        },
-                        {
-                          sourceUrl: source,
-                          quote:
-                            "Los datos propios no se verifican mediante el informe.",
-                        },
-                      ],
-                      figures: [],
-                    },
-                  ],
-                  answer: [
-                    {
-                      text: "La medición externa es 42,5 kWh; los 18 kWh aportados tienen otra procedencia.",
-                      claimIds: ["c1", "c2"],
-                    },
-                  ],
-                  disagreements: [],
-                  unresolvedGaps: [
-                    "No hay una segunda medición independiente.",
-                  ],
-                  followUpQueries: [],
-                };
-          if (selectedPassage && "claims" in output) {
-            output.claims[0].citations[0] = {
-              sourceUrl: source,
-              quote: invalidPassage
-                ? sourceText
-                : "El modelo alteró la transcripción",
-              passageId: invalidPassage ? "unknown" : "p0",
-            } as any;
-            output.claims[0].figures[0] = {
-              ...output.claims[0].figures[0],
-              quote: invalidPassage
-                ? sourceText
-                : "El modelo alteró la transcripción",
-              passageId: invalidPassage ? "unknown" : "p0",
-            } as any;
-          }
-          if (clientOnlyDimension && "searchDirectives" in output)
-            output.searchDirectives = output.searchDirectives.filter(
-              (q) => q.dimensionId !== "hogar",
-            );
-          if (percentFigure && "claims" in output) {
-            const c = output.claims[0];
-            c.statement = "La cuota observada fue 42,5 % en 2025.";
-            c.citations[0].quote = "El consumo observado en 2025 fue 42,5 %.";
-            c.figures[0] = {
-              ...c.figures[0],
-              value: "42.5%",
-              unit: "%",
-              quote: c.citations[0].quote,
-            };
-            output.answer[0].text =
-              "La cuota externa es 42,5 %; los 18 kWh aportados tienen otra procedencia.";
-          }
-          return {
-            text: JSON.stringify(output),
-            inputTokens: 10,
-            outputTokens: 10,
-            costUsd: 0,
-          };
-        },
+          },
+        }),
+    });
+
+    try {
+      const { jobId, job } = await submitAndWait(app.baseUrl, brief);
+      expect(job.status).toBe("failed");
+      expect(String(job.error)).toContain("All configured models failed");
+      const pageRes = await fetch(`${app.baseUrl}/r/${jobId}`);
+      expect(pageRes.status).toBe(502);
+    } finally {
+      await app.close();
+    }
+  });
+
+  it("devuelve 400 en encargo vacío o >10 MB y 404 en jobId inexistente", async () => {
+    const app = await startTestApp({
+      tools: () => new ExaResearchTool({ apiKey: "test-exa" }),
+      model: () => new OpenRouterModel({ apiKey: "test-or" }),
+    });
+
+    try {
+      const emptyRes = await fetch(`${app.baseUrl}/api/submissions`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ text: "   " }),
       });
-      const tool = new ExaResearchTool({
-        apiKey: "test",
-        fetchFn: async () =>
-          new Response(
-            JSON.stringify({
-              results: [
-                { url: source, title: "Informe de consumo", text: sourceText },
-              ],
-            }),
-          ),
+      expect(emptyRes.status).toBe(400);
+      expect(emptyRes.headers.get("x-robots-tag")).toBe("noindex, nofollow");
+
+      const oversizedText = "a".repeat(10 * 1024 * 1024 + 64);
+      const bigRes = await fetch(`${app.baseUrl}/api/submissions`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ text: oversizedText }),
       });
-      const evidenceDir = await mkdtemp(join(tmpdir(), "goodquestion-test-"));
-      const server = createResearchApp({
-        model: () => model,
-        tools: () => tool,
-        evidenceDir,
-      });
-      await new Promise<void>((resolve) =>
-        server.listen(0, "127.0.0.1", resolve),
+      expect(bigRes.status).toBe(400);
+
+      const missingId = "a".repeat(48);
+      const apiMissing = await fetch(
+        `${app.baseUrl}/api/submissions/${missingId}`,
       );
-      const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-      try {
-        const res = await fetch(`${url}/api/submissions`, {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ text: brief }),
-        });
-        expect(res.status).toBe(202);
-        const job = (await res.json()) as { jobId: string };
-        let result: any;
-        for (let i = 0; i < 100; i++) {
-          result = await (
-            await fetch(`${url}/api/submissions/${job.jobId}`)
-          ).json();
-          if (result.status === "completed" || result.status === "failed")
-            break;
-          await new Promise((resolve) => setTimeout(resolve, 10));
-        }
-        if (rejectAudit || invalidPassage) {
-          expect(result.status).toBe("failed");
-          expect(result.error).toBeTruthy();
-          expect(
-            await (await fetch(`${url}/r/${job.jobId}`)).text(),
-          ).not.toContain("La medición externa es 42,5 kWh");
-          return;
-        }
-        expect(result.status, result.error).toBe("completed");
-        expect(seen[0]).toContain(brief);
-        expect(seen[1]).toContain(sourceText);
-        if (corruptCitation) {
-          expect(
-            result.research.groundingAttempts.some((a: any) => a.issues.length),
-          ).toBe(true);
-          expect(result.metrics.models).toContainEqual(
-            expect.objectContaining({
-              model: "inclusionai/ling-3.1-flash",
-              status: "failed",
-              errorCode: "INVALID_OUTPUT",
-            }),
-          );
-          expect(result.metrics.models).toContainEqual(
-            expect.objectContaining({
-              model: "stealth/space-bunny-alpha",
-              status: corruptBoth ? "failed" : "completed",
-            }),
-          );
-        }
-        if (selectedPassage)
-          expect(result.result.evidence.claims[0].citations[0].quote).toBe(
-            sourceText,
-          );
-        expect(result.result.evidence.claims[0].isSingleSource).toBe(true);
-        expect(result.result.evidence.claims[1].isSingleSource).toBe(true);
-        expect(result.result.evidence.dimensionsCovered).toEqual([]);
-        if (qualifiedIssues)
-          expect(result.result.evidence.unresolvedGaps).toContain(
-            "Sin corroboración independiente; limitación reconocida en la respuesta.",
-          );
-        expect(result.result.evidence.unresolvedGaps).toContain(
-          "Falta una medición comparable anterior.",
-        );
-        expect(result.result.evidence.unresolvedGaps).toContain(
-          "Sin verificación externa de datos domésticos.",
-        );
-        expect(result.result.evidence.unresolvedGaps).toContain(
-          "No hay una segunda medición independiente.",
-        );
-        const page = await (await fetch(`${url}/r/${job.jobId}`)).text();
-        expect(page).toContain(source);
-        expect(page).toContain("42");
-        expect(page).toContain("Datos del cliente");
-        expect(
-          JSON.parse(
-            await readFile(join(evidenceDir, job.jobId + ".json"), "utf8"),
-          ).result.documents[0].content,
-        ).toContain(percentFigure ? "42,5 %" : "42,5 kWh");
-      } finally {
-        await new Promise<void>((resolve) => server.close(() => resolve()));
-      }
-    },
-  );
+      expect(apiMissing.status).toBe(404);
+      const storyMissing = await fetch(`${app.baseUrl}/r/${missingId}`);
+      expect(storyMissing.status).toBe(404);
+      const invalidRoute = await fetch(`${app.baseUrl}/r/nonexistent-id`);
+      expect(invalidRoute.status).toBe(404);
+    } finally {
+      await app.close();
+    }
+  });
 });
