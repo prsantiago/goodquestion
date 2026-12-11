@@ -80,24 +80,24 @@ export function buildPlanningPrompt(submission: Submission): string {
     ? clientItems
         .map((c) => `- [${c.id}] (${c.format}): ${c.rawSnippet.slice(0, 400)}`)
         .join("\n")
-    : "Ninguna";
+    : "None";
 
   return [
-    "# PLANIFICACIÓN DE INVESTIGACIÓN",
-    "Analiza el encargo del usuario, cuestiona la premisa si procede y define entre 3 y 5 dimensiones ortogonales con 1 directiva de búsqueda web por dimensión (máximo 5 directivas en total).",
+    "# RESEARCH PLANNING",
+    "Analyze the user's submission, challenge the premise when warranted, and define 3 to 5 orthogonal dimensions with 1 web search directive per dimension (maximum 5 directives total). Write all output fields in clear English.",
     "",
-    `Pregunta principal: ${submission.primaryQuestion}`,
+    `Core question: ${submission.primaryQuestion}`,
     submission.targetAudience
-      ? `Audiencia objetivo: ${submission.targetAudience}`
+      ? `Target audience: ${submission.targetAudience}`
       : "",
     submission.geographicScope
-      ? `Ámbito geográfico: ${submission.geographicScope}`
+      ? `Geographic scope: ${submission.geographicScope}`
       : "",
     submission.temporalScope
-      ? `Ámbito temporal: ${submission.temporalScope}`
+      ? `Temporal scope: ${submission.temporalScope}`
       : "",
-    `Encargo completo:\n${submission.rawText.slice(0, 4000)}`,
-    `Evidencia del cliente:\n${clientSummary}`,
+    `Full submission:\n${submission.rawText.slice(0, 4000)}`,
+    `Client evidence:\n${clientSummary}`,
   ]
     .filter(Boolean)
     .join("\n")
@@ -116,7 +116,7 @@ export function buildSynthesisPrompt(
         .slice(0, MAX_HIGHLIGHTS_PER_SOURCE)
         .map((h) => `  > ${h.slice(0, MAX_HIGHLIGHT_CHARS)}`)
         .join("\n");
-      return `[Fuente ${idx + 1}] ${src.title}\nURL: ${src.url}\nDominio: ${src.domain}\nFragmentos:\n${highlights || "  (sin fragmentos)"}`;
+      return `[Source ${idx + 1}] ${src.title}\nURL: ${src.url}\nDomain: ${src.domain}\nHighlights:\n${highlights || "  (no highlights)"}`;
     })
     .join("\n\n");
 
@@ -132,28 +132,28 @@ export function buildSynthesisPrompt(
             `[${CLIENT_SOURCE_URL} | ${c.id}] ${c.rawSnippet.slice(0, 600)}`,
         )
         .join("\n")
-    : "Sin evidencia del cliente.";
+    : "No client evidence provided.";
 
   const dimensionsBlock = plan.dimensions
     .map((d) => `- ${d.id}: ${d.name} (${d.description})`)
     .join("\n");
 
   return [
-    "# SÍNTESIS Y VERIFICACIÓN DE EVIDENCIA EN UN PASO",
+    "# ONE-PASS EVIDENCE SYNTHESIS & VERIFICATION",
     clientAvailable
-      ? `Sintetiza la evidencia en español (entre 5 y 10 afirmaciones clave, con IDs secuenciales 'c1', 'c2', 'c3', ...) usando ÚNICAMENTE las URLs exactas de las fuentes consultadas (copiar carácter por carácter) o '${CLIENT_SOURCE_URL}' para datos propios del cliente.`
-      : `Sintetiza la evidencia en español (entre 5 y 10 afirmaciones clave, con IDs secuenciales 'c1', 'c2', 'c3', ...) usando ÚNICAMENTE las URLs exactas de las fuentes consultadas (copiar carácter por carácter). No uses '${CLIENT_SOURCE_URL}'.`,
-    "Extrae siempre en 'figures' las cifras, porcentajes, tamaños muestrales o plazos presentes en los fragmentos de las fuentes.",
-    "En 'answer', cada párrafo debe referenciar únicamente 'claimIds' que hayas definido en el array 'claims'.",
-    "Clasifica cada cifra explícitamente como 'measurement' (medición observada) o 'projection' (proyección futura).",
-    "Incluye en 'disagreements' solo desacuerdos reales entre fuentes consultadas con URLs válidas (si no hay desacuerdos reales, devuelve []).",
+      ? `Synthesize the evidence in English (5 to 10 key claims, with sequential IDs 'c1', 'c2', 'c3', ...) using ONLY exact URLs from Consulted Sources (copied character-for-character) or '${CLIENT_SOURCE_URL}' strictly for client-submitted data. Never label external sources as client_data.`
+      : `Synthesize the evidence in English (5 to 10 key claims, with sequential IDs 'c1', 'c2', 'c3', ...) using ONLY exact URLs from Consulted Sources (copied character-for-character). NEVER use '${CLIENT_SOURCE_URL}' and never classify external sources as client_data.`,
+    "Always extract numbers, percentages, sample sizes, or timeframes present in the source highlights into 'figures'.",
+    "In 'answer', every paragraph must reference only 'claimIds' defined in the 'claims' array.",
+    "Classify every figure explicitly as 'measurement' (observed historical/current data) or 'projection' (forward-looking estimate or forecast).",
+    "Include in 'disagreements' only real conflicts between consulted sources with valid URLs (return [] if there are no genuine disagreements).",
     "",
-    `Pregunta central: ${plan.coreQuestion}`,
-    `Dimensiones:\n${dimensionsBlock}`,
+    `Core question: ${plan.coreQuestion}`,
+    `Dimensions:\n${dimensionsBlock}`,
     "",
-    `Evidencia del cliente:\n${clientBlock}`,
+    `Client evidence:\n${clientBlock}`,
     "",
-    `Fuentes consultadas (Exa highlights):\n${formattedSources}`,
+    `Consulted sources (Exa highlights):\n${formattedSources}`,
   ]
     .join("\n")
     .slice(0, MAX_PROMPT_CHARS);

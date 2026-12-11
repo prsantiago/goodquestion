@@ -147,14 +147,32 @@ export function createResearchApp(options: ResearchAppOptions) {
           job.status === "failed" ? 502 : 202,
           renderDocument({
             content: renderToStaticMarkup(
-              <main className="shell">
-                <h1>
-                  {job.status === "failed"
-                    ? "Investigation failed"
-                    : "Investigation in progress"}
-                </h1>
-                <p role="status">{job.error ?? job.status}</p>
-                <a href="/">Back to submission</a>
+              <main className="vc-root">
+                <header className="vc-topbar">
+                  <a className="vc-brand" href="/">
+                    GoodQuestion
+                  </a>
+                </header>
+                <section className="vc-desk-box">
+                  <h1 className="vc-landing-title">
+                    {job.status === "failed"
+                      ? "Investigation failed"
+                      : "Investigation in progress"}
+                  </h1>
+                  <p
+                    className={
+                      job.status === "failed" ? "vc-error" : "vc-status"
+                    }
+                    role={job.status === "failed" ? "alert" : "status"}
+                  >
+                    {job.error ?? job.status}
+                  </p>
+                  <p>
+                    <a className="vc-link-btn" href="/">
+                      Back to submission
+                    </a>
+                  </p>
+                </section>
               </main>,
             ),
           }),

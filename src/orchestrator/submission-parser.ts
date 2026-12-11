@@ -126,7 +126,7 @@ function extractMarkdownTables(
             .join("\n"),
           parsedHeaders: headerCells,
           parsedRows,
-          description: "Tabla Markdown aportada en el encargo",
+          description: "Markdown table provided in submission",
         });
         i = j;
         continue;
@@ -178,7 +178,7 @@ function extractCsvBlocks(
         rawSnippet: blockIndices.map((idx) => rawLines[idx].trim()).join("\n"),
         parsedHeaders: parsed[0],
         parsedRows: parsed.slice(1),
-        description: "Tabla CSV aportada en el encargo",
+        description: "CSV table provided in submission",
       });
       i = j;
     } else {
@@ -216,7 +216,7 @@ export function parseSubmission(rawText: string): Submission {
       id: `client-note-${idx + 1}`,
       format: "key_values",
       rawSnippet: line,
-      description: "Dato aportado por el cliente",
+      description: "Client-provided note",
     });
   });
 
