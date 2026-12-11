@@ -4,27 +4,29 @@ html { scroll-behavior: smooth; }
 body { margin: 0; -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; background: #FFFFFF; color: #161922; font-family: "IBM Plex Sans", -apple-system, BlinkMacSystemFont, sans-serif; }
 button, textarea { font: inherit; }
 
-/* Landing page styles (preserved until #10) */
-.shell { max-width: 980px; padding: 36px 32px 60px; margin: auto; }
-.brand { font-weight: 750; text-decoration: none; color: #161922; font-size: 22px; font-family: "Source Serif 4", Georgia, serif; }
-.brand span { font-size: 13px; font-weight: 400; color: #4E5768; font-family: "IBM Plex Sans", sans-serif; }
-.intro { margin: 64px 0 32px; max-width: 740px; }
-.eyebrow { font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: #312E81; }
-.shell h1 { font-size: clamp(32px, 5vw, 54px); letter-spacing: -.03em; line-height: 1.08; font-weight: 600; margin: 16px 0 20px; font-family: "Source Serif 4", Georgia, serif; }
-.lead { font-size: 18px; line-height: 1.65; color: #4E5768; max-width: 680px; }
-.card { background: #FFFFFF; border: 1px solid #CBD5E1; border-radius: 6px; padding: 28px; margin: 24px 0; }
-.shell label { font-weight: 600; display: block; margin-bottom: 12px; }
-.textarea { width: 100%; min-height: 200px; padding: 16px; border: 1.5px solid #94A3B8; border-radius: 4px; background: #F8FAFC; line-height: 1.6; resize: vertical; color: inherit; }
-.textarea:focus { outline: none; border-color: #312E81; background: #FFFFFF; }
-.button { display: inline-flex; align-items: center; justify-content: center; border: 1px solid transparent; border-radius: 4px; padding: 12px 22px; font-weight: 600; cursor: pointer; }
-.button-primary { background: #312E81; color: #FFFFFF; }
-.button-outline { border-color: #312E81; color: #312E81; background: transparent; }
-.button:hover { filter: brightness(.92); }
-.button:disabled { opacity: .6; cursor: wait; }
-.form-footer { display: flex; align-items: center; justify-content: space-between; gap: 20px; margin-top: 18px; }
-.form-footer span, .shell footer { font-size: 13px; color: #4E5768; }
-.shell footer { margin-top: 28px; }
-.error { background: #FEF2F2; color: #BE123C; padding: 14px; border-radius: 4px; overflow-wrap: anywhere; }
+/* Variant C ("Briefing Desk") Landing Composer */
+.vc-desk-box { max-width: 780px; margin: 64px auto 0; padding: 0 28px; }
+.vc-landing-title {
+  margin: 0 0 28px; font-family: "Source Serif 4", Georgia, serif;
+  font-size: clamp(2rem, 4vw, 3rem); line-height: 1.1; font-weight: 600;
+}
+.vc-form { border-top: 1px solid #CBD5E1; padding-top: 22px; display: flex; flex-direction: column; gap: 12px; }
+.vc-label { font-size: 0.88rem; font-weight: 600; color: #161922; }
+.vc-textarea {
+  width: 100%; min-height: 170px; padding: 16px; border: 1.5px solid #94A3B8; border-radius: 3px;
+  background: #F8FAFC; color: #161922; font: inherit; font-size: 1rem; line-height: 1.55; resize: vertical;
+}
+.vc-textarea:focus { outline: none; border-color: #312E81; background: #FFFFFF; }
+.vc-textarea:disabled { opacity: 0.7; }
+.vc-form-bar { display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; font-size: 0.84rem; color: #4E5768; }
+.vc-primary-btn {
+  padding: 11px 22px; border: none; border-radius: 3px; cursor: pointer;
+  background: #312E81; color: #FFFFFF; font-weight: 600; font-size: 0.92rem;
+}
+.vc-primary-btn:hover { background: #1E1B4B; }
+.vc-primary-btn:disabled { opacity: 0.6; cursor: wait; }
+.vc-status { margin: 4px 0 0; font-size: 0.86rem; color: #312E81; font-weight: 600; }
+.vc-error { margin: 4px 0 0; padding: 12px 14px; border-left: 3px solid #BE123C; background: #FEF2F2; color: #BE123C; font-size: 0.86rem; overflow-wrap: anywhere; }
 
 /* Variant C ("Briefing Desk") Story Page */
 .vc-root {

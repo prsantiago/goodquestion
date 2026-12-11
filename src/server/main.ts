@@ -77,7 +77,7 @@ export function startServer() {
     throw new Error("Invalid PORT");
   server.listen(port, () =>
     console.log(
-      `GoodQuestion investigación: http://localhost:${port} · ${models.join(" → ")} · Exa Auto`,
+      `GoodQuestion server: http://localhost:${port} · ${models.join(" → ")} · Exa Auto`,
     ),
   );
   return server;

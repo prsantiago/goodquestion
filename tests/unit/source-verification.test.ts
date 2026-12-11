@@ -248,8 +248,18 @@ describe("Verificación de Fuentes (SourceVerification) determinista", () => {
     expect(result.claims[1].figures[0].isSingleSource).toBe(true);
 
     expect(result.dimensionsCovered).toEqual(["generacion"]);
+    expect(result.verification.coverage[0].rationale).toBe(
+      "Verified external coverage for Generación renovable.",
+    );
+    expect(result.verification.coverage[1].rationale).toBe(
+      "Dimension lacks independent external coverage: Capacidad de red (red).",
+    );
     expect(
-      result.unresolvedGaps.some((g) => g.includes("Capacidad de red")),
+      result.unresolvedGaps.some((g) =>
+        g.includes(
+          "Dimension lacks independent external coverage: Capacidad de red (red).",
+        ),
+      ),
     ).toBe(true);
     expect(result.verification.verified).toBe(true);
   });
@@ -291,6 +301,7 @@ describe("Verificación de Fuentes (SourceVerification) determinista", () => {
     );
 
     expect(result.claims[0].isClientProvided).toBe(false);
+    expect(result.claims[0].category).not.toBe("client_data");
   });
 
   it("permite únicamente normalización canónica segura y rechaza rutas inventadas o typos de host", () => {

@@ -70,4 +70,35 @@ describe("parseSubmission: detección de Evidencia del Cliente", () => {
       rawSnippet: "Cliente: objetivo 2026 inferior a 35 EUR/MWh.",
     });
   });
+
+  it("emits English descriptions for extracted CSV, Markdown table, and client note evidence", () => {
+    const text = [
+      "How does our generation cost compare with EU peers?",
+      "Audience: executive committee",
+      "Scope: European Union",
+      "Period: 2024-2026",
+      "",
+      "| Plant | Cost (EUR/MWh) | Year |",
+      "| :--- | ---: | :---: |",
+      "| North | 38.5 | 2025 |",
+      "",
+      "Year,Usage (kWh)",
+      "2025,18.0",
+      "",
+      "Client: target cost below 35 EUR/MWh.",
+    ].join("\n");
+
+    const parsed = parseSubmission(text);
+    expect(parsed.targetAudience).toBe("executive committee");
+    expect(parsed.geographicScope).toBe("European Union");
+    expect(parsed.temporalScope).toBe("2024-2026");
+    expect(parsed.clientEvidence).toHaveLength(3);
+    expect(parsed.clientEvidence[0].description).toBe(
+      "Markdown table provided in submission",
+    );
+    expect(parsed.clientEvidence[1].description).toBe(
+      "CSV table provided in submission",
+    );
+    expect(parsed.clientEvidence[2].description).toBe("Client-provided note");
+  });
 });
