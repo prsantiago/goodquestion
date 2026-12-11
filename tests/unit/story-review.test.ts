@@ -292,6 +292,178 @@ describe("validateStoryboardDeterministically", () => {
     expect(codes.has("missing_client_evidence")).toBe(true);
     expect(codes.has("incomplete_tension_split")).toBe(true);
   });
+
+  it("rejects mixed_visual_units on gap_bridge, invalid_waffle_bounds on waffle_share, and unknown_source_url on pairs/views/contextMetrics", () => {
+    const base = makeValidReviewStoryboard();
+    const defective: Storyboard = {
+      ...base,
+      brief: {
+        ...base.brief,
+        dimensionStrip: [
+          ...base.brief.dimensionStrip,
+          {
+            sceneId: "scene-gap-bad",
+            dimension: "Gap",
+            badgeLabel: "Mixed",
+            tone: "caution",
+            summary: "Bad gap bridge",
+          },
+          {
+            sceneId: "scene-waffle-bad",
+            dimension: "Waffle",
+            badgeLabel: "Overflow",
+            tone: "caution",
+            summary: "Bad waffle bounds",
+          },
+        ],
+      },
+      scenes: [
+        ...base.scenes,
+        {
+          id: "scene-gap-bad",
+          dimension: "Gap",
+          title: "Mixed unit gap bridge",
+          summary: "Summary.",
+          dimensionIds: ["consumo"],
+          claimIds: ["c1"],
+          beats: [
+            {
+              id: "b-gap",
+              lead: "Lead.",
+              body: "Clean narrative prose.",
+              focusIds: ["p1"],
+              claimIds: ["c1"],
+            },
+          ],
+          visual: {
+            kind: "gap_bridge",
+            title: "Mixed scale",
+            subtitle: "Sub",
+            unit: "kWh",
+            domainMax: 100,
+            pairs: [
+              {
+                id: "p1",
+                label: "Mixed pair",
+                category: "realized",
+                leftLabel: "Left",
+                leftValue: 18,
+                leftDisplay: "18 kWh",
+                rightLabel: "Right",
+                rightValue: 42,
+                rightDisplay: "42%",
+                deltaLabel: "+24",
+                figureKind: "measurement",
+                sourceUrl: "https://invented.example/gap",
+              },
+            ],
+          },
+        },
+        {
+          id: "scene-waffle-bad",
+          dimension: "Waffle",
+          title: "Overflowing waffle",
+          summary: "Summary.",
+          dimensionIds: ["consumo"],
+          claimIds: ["c1"],
+          beats: [
+            {
+              id: "b-waffle",
+              lead: "Lead.",
+              body: "Clean narrative prose.",
+              focusIds: ["v1", "v2"],
+              claimIds: ["c1"],
+            },
+          ],
+          visual: {
+            kind: "waffle_share",
+            title: "Out of bounds share",
+            subtitle: "Sub",
+            views: [
+              {
+                id: "v1",
+                title: "Sum > 100",
+                subtitle: "Sub",
+                primaryCount: 70,
+                primaryLabel: "Primary (70%)",
+                secondaryCount: 35,
+                secondaryLabel: "Secondary (35%)",
+                remainderLabel: "Rest (0%)",
+                calloutStat: "70%",
+                calloutNote: "Overflowing sum.",
+                sourceUrl: "https://ree.es/consumo-2025",
+              },
+              {
+                id: "v2",
+                title: "Negative count",
+                subtitle: "Sub",
+                primaryCount: -5,
+                primaryLabel: "Negative",
+                remainderLabel: "Rest",
+                calloutStat: "-5%",
+                calloutNote: "Negative count.",
+                sourceUrl: "https://ree.es/consumo-2025",
+              },
+            ],
+            contextMetrics: [
+              {
+                label: "Bad source metric",
+                value: "18 kWh",
+                tone: "primary",
+                sourceUrl: "https://invented.example/metric",
+              },
+            ],
+          },
+        },
+      ],
+    };
+
+    const result = validateStoryboardDeterministically(
+      defective,
+      reviewEvidence,
+      reviewBrief,
+    );
+    expect(result.passed).toBe(false);
+    expect(
+      result.issues.some(
+        (i) => i.sceneId === "scene-gap-bad" && i.code === "mixed_visual_units",
+      ),
+    ).toBe(true);
+    expect(
+      result.issues.some(
+        (i) => i.sceneId === "scene-gap-bad" && i.code === "unknown_source_url",
+      ),
+    ).toBe(true);
+    expect(
+      result.issues.filter(
+        (i) =>
+          i.sceneId === "scene-waffle-bad" &&
+          i.code === "invalid_waffle_bounds",
+      ),
+    ).toHaveLength(2);
+    expect(
+      result.issues.some(
+        (i) =>
+          i.sceneId === "scene-waffle-bad" && i.code === "unknown_source_url",
+      ),
+    ).toBe(true);
+
+    // Safe degradation strips both broken visuals while keeping grounded beats intact
+    const sanitized = sanitizeStoryboardSafely(
+      defective,
+      reviewEvidence,
+      reviewBrief,
+    );
+    expect(sanitized.degradedSceneIds).toContain("scene-gap-bad");
+    expect(sanitized.degradedSceneIds).toContain("scene-waffle-bad");
+    expect(
+      sanitized.storyboard.scenes.find((s) => s.id === "scene-gap-bad")?.visual,
+    ).toBeUndefined();
+    expect(
+      sanitized.storyboard.scenes.find((s) => s.id === "scene-waffle-bad")
+        ?.visual,
+    ).toBeUndefined();
+  });
 });
 
 describe("reviewStory: editorial review, single repair pass, and safe degradation", () => {

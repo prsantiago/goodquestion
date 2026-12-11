@@ -10,6 +10,7 @@ import {
 import {
   buildGroundingContext,
   detectMixedVisualUnits,
+  isValidWaffleBounds,
   normalizeStoryboardGrounding,
   sanitizeStoryboardSafely,
 } from "./storyboard-grounding.js";
@@ -92,6 +93,58 @@ function validateVisualBlock(
       }
       for (const item of visual.items) {
         checkUrl(item.sourceUrl);
+      }
+      break;
+    case "gap_bridge":
+      if (visual.pairs.length === 0) {
+        issues.push({
+          sceneId,
+          code: "empty_visual_items",
+          message: `Visual block gap_bridge in ${sceneId} has no pairs.`,
+        });
+      }
+      if (!visual.unit.trim()) {
+        issues.push({
+          sceneId,
+          code: "missing_unit",
+          message: `Visual block gap_bridge in ${sceneId} is missing an explicit unit.`,
+        });
+      } else if (
+        detectMixedVisualUnits(
+          visual.unit,
+          visual.pairs.flatMap((pair) => [pair.leftDisplay, pair.rightDisplay]),
+        )
+      ) {
+        issues.push({
+          sceneId,
+          code: "mixed_visual_units",
+          message: `Visual block gap_bridge in ${sceneId} mixes incompatible units on one scale (declared unit: "${visual.unit}").`,
+        });
+      }
+      for (const pair of visual.pairs) {
+        checkUrl(pair.sourceUrl);
+      }
+      break;
+    case "waffle_share":
+      if (visual.views.length === 0) {
+        issues.push({
+          sceneId,
+          code: "empty_visual_items",
+          message: `Visual block waffle_share in ${sceneId} has no views.`,
+        });
+      }
+      for (const view of visual.views) {
+        if (!isValidWaffleBounds(view.primaryCount, view.secondaryCount)) {
+          issues.push({
+            sceneId,
+            code: "invalid_waffle_bounds",
+            message: `Visual block waffle_share view "${view.id}" in ${sceneId} has out-of-bounds counts (primaryCount=${view.primaryCount}, secondaryCount=${view.secondaryCount ?? 0}; must be non-negative integers summing to <= 100).`,
+          });
+        }
+        checkUrl(view.sourceUrl);
+      }
+      for (const metric of visual.contextMetrics ?? []) {
+        checkUrl(metric.sourceUrl);
       }
       break;
     case "tension_split": {

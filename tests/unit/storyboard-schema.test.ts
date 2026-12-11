@@ -212,6 +212,101 @@ describe("Storyboard, VisualBlock & BuiltStoryArtifact domain schemas", () => {
     ).toBe(false);
   });
 
+  it("validates domain-agnostic gap_bridge and waffle_share visual blocks", () => {
+    const gapBridge = {
+      kind: "gap_bridge",
+      title: "Committed vs. realized capital",
+      subtitle: "Measured allocations alongside multi-year pledges",
+      unit: "USD billions",
+      domainMax: 540,
+      footnote:
+        "Solid endpoints indicate measurements; hollow indicate pledges.",
+      pairs: [
+        {
+          id: "pair-1",
+          label: "Annual private deployment",
+          category: "realized",
+          leftLabel: "Benchmark A",
+          leftValue: 11,
+          leftDisplay: "$11B",
+          rightLabel: "Benchmark B",
+          rightValue: 67,
+          rightDisplay: "$67B",
+          deltaLabel: "6.1x gap",
+          figureKind: "measurement",
+          sourceUrl: "https://ree.es/consumo-2025",
+          note: "Observed 2025 totals",
+        },
+        {
+          id: "pair-2",
+          label: "Multi-year infrastructure pledges",
+          category: "pledged",
+          leftLabel: "Benchmark A",
+          leftValue: 200,
+          leftDisplay: "$200B",
+          rightLabel: "Benchmark B",
+          rightValue: 500,
+          rightDisplay: "$500B",
+          deltaLabel: "+$300B",
+          figureKind: "projection",
+          sourceUrl: "https://cnmc.es/proyeccion-2026",
+        },
+      ],
+    };
+
+    const waffleShare = {
+      kind: "waffle_share",
+      title: "Workforce composition across cohorts",
+      subtitle: "Share of specialists out of 100",
+      footnote: "Each square represents 1 percentage point.",
+      views: [
+        {
+          id: "view-primary",
+          title: "Primary cohort",
+          subtitle: "Share of specialists in primary cohort",
+          primaryCount: 38,
+          primaryLabel: "Primary cohort (38%)",
+          secondaryCount: 14,
+          secondaryLabel: "Adjacent mobility (14%)",
+          remainderLabel: "Other cohorts (48%)",
+          calloutStat: "38%",
+          calloutNote:
+            "Nearly two in five specialists work in the primary cohort.",
+          sourceUrl: "https://ree.es/consumo-2025",
+        },
+      ],
+      contextMetrics: [
+        {
+          label: "Annual net inflow",
+          value: "+4.2%",
+          tone: "primary",
+          sourceUrl: "https://ree.es/consumo-2025",
+        },
+      ],
+    };
+
+    expect(VisualBlockSchema.safeParse(gapBridge).success).toBe(true);
+    expect(VisualBlockSchema.safeParse(waffleShare).success).toBe(true);
+
+    // Rejects non-positive domainMax on gap_bridge
+    expect(
+      VisualBlockSchema.safeParse({ ...gapBridge, domainMax: 0 }).success,
+    ).toBe(false);
+    // Rejects out-of-range integer counts on waffle_share
+    expect(
+      VisualBlockSchema.safeParse({
+        ...waffleShare,
+        views: [{ ...waffleShare.views[0], primaryCount: 101 }],
+      }).success,
+    ).toBe(false);
+    expect(
+      VisualBlockSchema.safeParse({
+        ...waffleShare,
+        views: [{ ...waffleShare.views[0], primaryCount: -1 }],
+      }).success,
+    ).toBe(false);
+  });
+
   it("validates BuiltStoryArtifactSchema as a pure domain schema", () => {
     const parsed = BuiltStoryArtifactSchema.safeParse({
       storyId: "story-1",

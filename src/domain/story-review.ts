@@ -7,6 +7,7 @@ export const StoryReviewIssueCodeSchema = z.enum([
   "empty_visual_items",
   "missing_unit",
   "mixed_visual_units",
+  "invalid_waffle_bounds",
   "leaked_internal_metadata",
   "invalid_dimension_strip_link",
   "incomplete_tension_split",

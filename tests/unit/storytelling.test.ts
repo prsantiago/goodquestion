@@ -4,6 +4,7 @@ import type { Submission } from "../../src/domain/brief.js";
 import type { EvidenceBase } from "../../src/domain/evidence.js";
 import type { Storyboard } from "../../src/domain/storyboard.js";
 import { generateStoryboard } from "../../src/orchestrator/storytelling.js";
+import { buildStorytellingPrompt } from "../../src/orchestrator/prompts.js";
 import {
   normalizeStoryboardGrounding,
   validateStoryboardDeterministically,
@@ -388,5 +389,130 @@ describe("Storytelling orchestrator", () => {
     expect(det.issues.some((i) => i.code === "unknown_dimension_id")).toBe(
       true,
     );
+  });
+
+  it("documents gap_bridge and waffle_share in buildStorytellingPrompt and normalizes their URLs and focusIds", () => {
+    const prompt = buildStorytellingPrompt(sampleEvidence, sampleBrief);
+    expect(prompt).toContain("gap_bridge");
+    expect(prompt).toContain("waffle_share");
+
+    const storyboard: Storyboard = {
+      brief: {
+        ...baseReviewBrief,
+        dimensionStrip: [
+          { ...baseReviewBrief.dimensionStrip[0], sceneId: "scene-gap" },
+          { ...baseReviewBrief.dimensionStrip[1], sceneId: "scene-waffle" },
+        ],
+      },
+      scenes: [
+        {
+          id: "scene-gap",
+          dimension: "Grid Demand",
+          title: "Observed vs. target demand gap",
+          summary: "Summary.",
+          dimensionIds: ["consumo"],
+          claimIds: ["c1"],
+          beats: [
+            {
+              id: "beat-gap",
+              lead: "Lead.",
+              body: "Clean analytical prose.",
+              focusIds: ["pair-1", "invalid-pair"],
+              claimIds: ["c1"],
+            },
+          ],
+          visual: {
+            kind: "gap_bridge",
+            title: "Demand gap",
+            subtitle: "Baseline vs. target",
+            unit: "kWh",
+            domainMax: 60,
+            pairs: [
+              {
+                id: "pair-1",
+                label: "Residential average",
+                category: "realized",
+                leftLabel: "Client",
+                leftValue: 18,
+                leftDisplay: "18 kWh",
+                rightLabel: "National",
+                rightValue: 42.5,
+                rightDisplay: "42.5 kWh",
+                deltaLabel: "+24.5 kWh",
+                figureKind: "measurement",
+                sourceUrl: "https://www.ree.es/consumo-2025/",
+              },
+            ],
+          },
+        },
+        {
+          id: "scene-waffle",
+          dimension: "Composition",
+          title: "Share of self-consuming households",
+          summary: "Summary.",
+          dimensionIds: ["consumo"],
+          claimIds: ["c1"],
+          beats: [
+            {
+              id: "beat-waffle",
+              lead: "Lead.",
+              body: "Clean analytical prose.",
+              focusIds: ["view-1", "missing-view"],
+              claimIds: ["c1"],
+            },
+          ],
+          visual: {
+            kind: "waffle_share",
+            title: "Household share",
+            subtitle: "Out of 100 households",
+            views: [
+              {
+                id: "view-1",
+                title: "Solar adopters",
+                subtitle: "Households with rooftop panels",
+                primaryCount: 28,
+                primaryLabel: "Active solar (28%)",
+                secondaryCount: 12,
+                secondaryLabel: "Planned installs (12%)",
+                remainderLabel: "Grid only (60%)",
+                calloutStat: "28%",
+                calloutNote: "Nearly three in ten households generate power.",
+                sourceUrl: "https://www.ree.es/consumo-2025/",
+              },
+            ],
+            contextMetrics: [
+              {
+                label: "Client usage",
+                value: "18 kWh",
+                tone: "contrast",
+                sourceUrl: "https://www.ree.es/consumo-2025/",
+              },
+            ],
+          },
+        },
+      ],
+    };
+
+    const normalized = normalizeStoryboardGrounding(
+      storyboard,
+      sampleEvidence,
+      sampleBrief,
+    );
+
+    expect(normalized.scenes[0].beats[0].focusIds).toEqual(["pair-1"]);
+    if (normalized.scenes[0].visual?.kind === "gap_bridge") {
+      expect(normalized.scenes[0].visual.pairs[0].sourceUrl).toBe(
+        "https://ree.es/consumo-2025",
+      );
+    }
+    expect(normalized.scenes[1].beats[0].focusIds).toEqual(["view-1"]);
+    if (normalized.scenes[1].visual?.kind === "waffle_share") {
+      expect(normalized.scenes[1].visual.views[0].sourceUrl).toBe(
+        "https://ree.es/consumo-2025",
+      );
+      expect(normalized.scenes[1].visual.contextMetrics?.[0].sourceUrl).toBe(
+        "https://ree.es/consumo-2025",
+      );
+    }
   });
 });

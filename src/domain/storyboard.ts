@@ -96,8 +96,71 @@ export const TensionSplitBlockSchema = z.object({
 });
 export type TensionSplitBlock = z.infer<typeof TensionSplitBlockSchema>;
 
+export const GapBridgePairSchema = z.object({
+  id: z.string().min(1),
+  label: z.string().min(1),
+  category: z.enum(["realized", "pledged"]),
+  leftLabel: z.string().min(1),
+  leftValue: z.number().finite(),
+  leftDisplay: z.string().min(1),
+  rightLabel: z.string().min(1),
+  rightValue: z.number().finite(),
+  rightDisplay: z.string().min(1),
+  deltaLabel: z.string().min(1),
+  figureKind: FigureKindSchema,
+  sourceUrl: z.string().min(1),
+  note: z.string().optional(),
+});
+export type GapBridgePair = z.infer<typeof GapBridgePairSchema>;
+
+export const GapBridgeBlockSchema = z.object({
+  kind: z.literal("gap_bridge"),
+  title: z.string().min(1),
+  subtitle: z.string().min(1),
+  unit: z.string().min(1),
+  domainMax: z.number().finite().positive(),
+  footnote: z.string().optional(),
+  pairs: z.array(GapBridgePairSchema).min(1),
+});
+export type GapBridgeBlock = z.infer<typeof GapBridgeBlockSchema>;
+
+export const WaffleShareViewSchema = z.object({
+  id: z.string().min(1),
+  title: z.string().min(1),
+  subtitle: z.string().min(1),
+  primaryCount: z.number().int().min(0).max(100),
+  primaryLabel: z.string().min(1),
+  secondaryCount: z.number().int().min(0).max(100).optional(),
+  secondaryLabel: z.string().min(1).optional(),
+  remainderLabel: z.string().min(1),
+  calloutStat: z.string().min(1),
+  calloutNote: z.string().min(1),
+  sourceUrl: z.string().min(1),
+});
+export type WaffleShareView = z.infer<typeof WaffleShareViewSchema>;
+
+export const WaffleContextMetricSchema = z.object({
+  label: z.string().min(1),
+  value: z.string().min(1),
+  tone: VisualToneSchema,
+  sourceUrl: z.string().min(1),
+});
+export type WaffleContextMetric = z.infer<typeof WaffleContextMetricSchema>;
+
+export const WaffleShareBlockSchema = z.object({
+  kind: z.literal("waffle_share"),
+  title: z.string().min(1),
+  subtitle: z.string().min(1),
+  footnote: z.string().optional(),
+  views: z.array(WaffleShareViewSchema).min(1),
+  contextMetrics: z.array(WaffleContextMetricSchema).optional(),
+});
+export type WaffleShareBlock = z.infer<typeof WaffleShareBlockSchema>;
+
 export const VisualBlockSchema = z.discriminatedUnion("kind", [
   MagnitudeComparisonBlockSchema,
+  GapBridgeBlockSchema,
+  WaffleShareBlockSchema,
   TensionSplitBlockSchema,
 ]);
 export type VisualBlock = z.infer<typeof VisualBlockSchema>;

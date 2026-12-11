@@ -1,8 +1,10 @@
 import { useState } from "react";
 import { CLIENT_SOURCE_URL } from "../domain/evidence.js";
 import type { TensionSplitBlock, VisualBlock } from "../domain/storyboard.js";
+import { GapBridgeSvg } from "./svg-gap-bridge.js";
 import { MagnitudeComparisonSvg } from "./svg-magnitude.js";
 import { sourceLabelByUrl, type VisualPalette } from "./svg-palette.js";
+import { WaffleShareSvg } from "./svg-waffle.js";
 
 export function TensionSplitSvg({
   block,
@@ -144,6 +146,24 @@ export function VisualBlockView({
     case "magnitude_comparison":
       return (
         <MagnitudeComparisonSvg
+          block={block}
+          activeFocusIds={activeFocusIds}
+          sourceTitles={sourceTitles}
+          palette={palette}
+        />
+      );
+    case "gap_bridge":
+      return (
+        <GapBridgeSvg
+          block={block}
+          activeFocusIds={activeFocusIds}
+          sourceTitles={sourceTitles}
+          palette={palette}
+        />
+      );
+    case "waffle_share":
+      return (
+        <WaffleShareSvg
           block={block}
           activeFocusIds={activeFocusIds}
           sourceTitles={sourceTitles}
