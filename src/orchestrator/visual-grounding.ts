@@ -1,6 +1,9 @@
 import type { VisualBlock } from "../domain/storyboard.js";
 import { resolveSourceUrl } from "./source-verification.js";
 
+const KNOWN_UNIT_PATTERN =
+  /\b(kwh|mwh|gwh|twh|kw|mw|gw|tw|mtco2e?|gtco2e?|co2e?|bps|pp|ppm)\b/i;
+
 function classifyUnitFamily(raw: string): string | null {
   const text = raw.trim().toLowerCase();
   if (!text) return null;
@@ -22,10 +25,47 @@ function classifyUnitFamily(raw: string): string | null {
   return cleaned || null;
 }
 
+function extractExplicitUnitFamily(raw: string): string | null {
+  const text = raw.trim().toLowerCase();
+  if (!text) return null;
+  if (text.includes("%") || /\bpercent(?:age)?\b|\bpct\b/.test(text)) {
+    return "percent";
+  }
+  if (/[$€£¥]|\b(usd|eur|gbp)\b/.test(text)) {
+    return "currency";
+  }
+  const known = text.match(KNOWN_UNIT_PATTERN);
+  if (known) return known[1].toLowerCase();
+  const paren = text.match(/\(([^()]{1,16})\)/);
+  if (paren) {
+    const inner = paren[1].trim();
+    if (inner && !/^\d{4}(?:[–-]\d{4})?$/.test(inner)) {
+      return classifyUnitFamily(inner);
+    }
+  }
+  return null;
+}
+
+function unitDeclaresMixedFamilies(unit: string): boolean {
+  const text = unit.trim().toLowerCase();
+  const hasPercent =
+    text.includes("%") || /\bpercent(?:age)?\b|\bpct\b/.test(text);
+  const hasCurrency = /[$€£¥]|\b(usd|eur|gbp)\b/.test(text);
+  if (hasPercent && hasCurrency) return true;
+  const knownMatches = new Set(
+    [...text.matchAll(new RegExp(KNOWN_UNIT_PATTERN.source, "gi"))].map((m) =>
+      m[1].toLowerCase(),
+    ),
+  );
+  if (knownMatches.size > 1) return true;
+  return (hasPercent || hasCurrency) && knownMatches.size > 0;
+}
+
 export function detectMixedVisualUnits(
   declaredUnit: string,
   displayValues: string[],
 ): boolean {
+  if (unitDeclaresMixedFamilies(declaredUnit)) return true;
   const declaredFamily = classifyUnitFamily(declaredUnit);
   const itemFamilies = new Set<string>();
   for (const val of displayValues) {
@@ -44,6 +84,24 @@ export function detectMixedVisualUnits(
     itemFamilies.add(family);
   }
   return itemFamilies.size > 1;
+}
+
+export function detectMixedTrendUnits(
+  declaredUnit: string,
+  seriesLabels: string[],
+  annotationLabels: string[] = [],
+): boolean {
+  if (unitDeclaresMixedFamilies(declaredUnit)) return true;
+  const declaredFamily =
+    extractExplicitUnitFamily(declaredUnit) ?? classifyUnitFamily(declaredUnit);
+  const detectedFamilies = new Set<string>();
+  for (const label of [...seriesLabels, ...annotationLabels]) {
+    const family = extractExplicitUnitFamily(label);
+    if (!family) continue;
+    if (declaredFamily && family !== declaredFamily) return true;
+    detectedFamilies.add(family);
+  }
+  return detectedFamilies.size > 1;
 }
 
 export function isValidWaffleBounds(
@@ -69,6 +127,14 @@ export function visualItemIds(visual: VisualBlock | undefined): Set<string> {
       return new Set(visual.pairs.map((pair) => pair.id));
     case "waffle_share":
       return new Set(visual.views.map((view) => view.id));
+    case "trend_trajectory":
+      return new Set([
+        ...visual.series.map((s) => s.id),
+        ...(visual.annotations ?? []).map((a) => a.id),
+        ...(visual.calloutBox ? [visual.calloutBox.id] : []),
+      ]);
+    case "comparative_matrix":
+      return new Set(visual.rows.map((row) => row.id));
     case "tension_split":
       return new Set([visual.sideA.id, visual.sideB.id]);
   }
@@ -110,6 +176,30 @@ export function mapVisualBlockUrls(
               })),
             }
           : {}),
+      };
+    case "trend_trajectory":
+      return {
+        ...visual,
+        series: visual.series.map((s) => ({
+          ...s,
+          sourceUrl: mapUrl(s.sourceUrl),
+        })),
+        ...(visual.calloutBox
+          ? {
+              calloutBox: {
+                ...visual.calloutBox,
+                sourceUrl: mapUrl(visual.calloutBox.sourceUrl),
+              },
+            }
+          : {}),
+      };
+    case "comparative_matrix":
+      return {
+        ...visual,
+        rows: visual.rows.map((row) => ({
+          ...row,
+          sourceUrl: mapUrl(row.sourceUrl),
+        })),
       };
     case "tension_split":
       return {
@@ -194,6 +284,58 @@ export function sanitizeVisualBlock(
           ...(validMetrics ? { contextMetrics: validMetrics } : {}),
         },
         degraded: validViews.length < visual.views.length || metricsDropped,
+      };
+    }
+    case "trend_trajectory": {
+      if (!visual.unit.trim()) return { visual: undefined, degraded: true };
+      const validSeries = visual.series.flatMap((s) => {
+        if (s.points.length < 2) return [];
+        const resolved = resolveSourceUrl(s.sourceUrl, validSourceUrls);
+        return resolved ? [{ ...s, sourceUrl: resolved }] : [];
+      });
+      if (
+        validSeries.length === 0 ||
+        detectMixedTrendUnits(
+          visual.unit,
+          validSeries.map((s) => s.label),
+          (visual.annotations ?? []).map((a) => a.label),
+        )
+      ) {
+        return { visual: undefined, degraded: true };
+      }
+      let calloutDegraded = false;
+      let sanitizedCallout = visual.calloutBox;
+      if (visual.calloutBox) {
+        const resolved = resolveSourceUrl(
+          visual.calloutBox.sourceUrl,
+          validSourceUrls,
+        );
+        if (resolved) {
+          sanitizedCallout = { ...visual.calloutBox, sourceUrl: resolved };
+        } else {
+          sanitizedCallout = undefined;
+          calloutDegraded = true;
+        }
+      }
+      return {
+        visual: {
+          ...visual,
+          unit: visual.unit.trim(),
+          series: validSeries,
+          ...(sanitizedCallout ? { calloutBox: sanitizedCallout } : {}),
+        },
+        degraded: validSeries.length < visual.series.length || calloutDegraded,
+      };
+    }
+    case "comparative_matrix": {
+      const validRows = visual.rows.flatMap((row) => {
+        const resolved = resolveSourceUrl(row.sourceUrl, validSourceUrls);
+        return resolved ? [{ ...row, sourceUrl: resolved }] : [];
+      });
+      if (validRows.length === 0) return { visual: undefined, degraded: true };
+      return {
+        visual: { ...visual, rows: validRows },
+        degraded: validRows.length < visual.rows.length,
       };
     }
     case "tension_split": {

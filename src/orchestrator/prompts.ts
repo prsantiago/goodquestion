@@ -203,13 +203,15 @@ export function buildStorytellingPrompt(
     "- Write 100% clean editorial prose. NEVER leak internal tokens or metadata into any headline, summary, lead, or beat body (forbidden: '(c1, measurement, singleSource=true)', '[c1]', 'singleSource=true', 'isSingleSource', 'client:submission', 'claimIds').",
     "- Do NOT repeat the same finding across executiveSummary, scene.summary, and beat.body. Keep executiveSummary to 2-3 tight sentences and each beat.body to 45-75 words advancing one distinct analytical point.",
     "- Every dimensionStrip[].sceneId MUST match an exact scene.id in scenes.",
-    "- Every beat.focusIds entry MUST match an item.id, pair.id, view.id, or sideA.id / sideB.id in that scene's visual block.",
+    "- Every beat.focusIds entry MUST match a valid visual element ID in that scene's visual block (item.id for magnitude_comparison; pair.id for gap_bridge; view.id for waffle_share; series.id, annotation.id, or calloutBox.id for trend_trajectory; row.id for comparative_matrix; sideA.id or sideB.id for tension_split).",
     "- Every scene.claimIds and beat.claimIds entry MUST reference verified claim IDs from the evidence.",
-    "VISUAL BLOCK RULES (choose 'magnitude_comparison', 'gap_bridge', 'waffle_share', or 'tension_split'):",
-    "- SINGLE-UNIT INTEGRITY: In 'magnitude_comparison' and 'gap_bridge', every entry MUST share the exact same unit as visual.unit. Never mix percentages (%) with currency ($), headcount, or energy units on one scale.",
+    "VISUAL BLOCK RULES (choose 'magnitude_comparison', 'gap_bridge', 'waffle_share', 'trend_trajectory', 'comparative_matrix', or 'tension_split'):",
+    "- SINGLE-UNIT INTEGRITY: In 'magnitude_comparison', 'gap_bridge', and 'trend_trajectory', every plotted entry or series MUST share the exact same unit as visual.unit. Never mix percentages (%) with currency ($), headcount, or energy units on one scale.",
     "- Use 'magnitude_comparison' for ranked magnitudes on a single unit scale; distinguish 'measurement' (group='measured') from 'projection' (group='planned').",
     "- Use 'gap_bridge' for two-point spans comparing a pair of values on a shared single-unit scale (domainMax > 0); set category='realized' with figureKind='measurement' for observed gaps and category='pledged' with figureKind='projection' for announced/projected commitments. beat.focusIds reference pair.id.",
     "- Use 'waffle_share' for proportional shares out of 100 across one or more switchable views (0 <= primaryCount + (secondaryCount ?? 0) <= 100) with optional domain-agnostic contextMetrics (tone: 'primary' | 'contrast' | 'neutral'). beat.focusIds reference view.id.",
+    "- Use 'trend_trajectory' for longitudinal multi-series trends over years on a shared single-unit scale, separating observed 'measurement' points from 'projection' points (with optional low/high uncertainty bounds, splitYear divider, annotations, and calloutBox).",
+    "- Use 'comparative_matrix' for qualitative, regulatory, institutional, or policy dimensions comparing two approaches (leftColumn vs. rightColumn) across criteria with 'advantage', 'tradeoff', or 'neutral' badges.",
     "- Whenever Disagreements are present in the evidence, include at least one complete 'tension_split' scene with both sideA and sideB populated (stance, tagline, summary, supportingPoints, quote, sourceUrl).",
     clientAvailable
       ? `- Use ONLY exact URLs listed in Valid Sources, or '${CLIENT_SOURCE_URL}' strictly for client-submitted data.`

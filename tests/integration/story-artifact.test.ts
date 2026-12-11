@@ -212,6 +212,20 @@ describe("Hydrated Variant C BuiltStoryArtifact at /r/:jobId", () => {
                       tone: "caution",
                       summary: "Regulator vs. grid operator",
                     },
+                    {
+                      sceneId: "scene-trend",
+                      dimension: "Multi-Year Load",
+                      badgeLabel: "2024–2030",
+                      tone: "primary",
+                      summary: "Observed load vs. projected range",
+                    },
+                    {
+                      sceneId: "scene-matrix",
+                      dimension: "Grid Policy",
+                      badgeLabel: "2 models",
+                      tone: "mixed",
+                      summary: "Tariff and permitting tradeoffs",
+                    },
                   ],
                 },
                 scenes: [
@@ -323,6 +337,101 @@ describe("Hydrated Variant C BuiltStoryArtifact at /r/:jobId", () => {
                       },
                     },
                   },
+                  {
+                    id: "scene-trend",
+                    dimension: "Multi-Year Load",
+                    title: "Observed grid draw and projected range",
+                    summary:
+                      "Tracking historical residential consumption into 2026 uncertainty bands.",
+                    dimensionIds: ["consumo"],
+                    claimIds: ["c1"],
+                    beats: [
+                      {
+                        id: "beat-3",
+                        lead: "Observed load peaked in 2025 before forecast ranges widen.",
+                        body: "Historical grid measurements rose modestly through 2025 while 2026 models incorporate solar adoption uncertainty.",
+                        focusIds: ["s-grid", "callout-solar"],
+                        claimIds: ["c1"],
+                      },
+                    ],
+                    visual: {
+                      kind: "trend_trajectory",
+                      title: "Residential demand trajectory",
+                      subtitle: "Measured through 2025 vs. 2026 projection",
+                      unit: "kWh",
+                      yMax: 60,
+                      splitYear: 2025,
+                      series: [
+                        {
+                          id: "s-grid",
+                          label: "National grid",
+                          tone: "primary",
+                          sourceUrl: "https://ree.es/consumo-2025",
+                          points: [
+                            { year: 2024, value: 41.0, kind: "measurement" },
+                            { year: 2025, value: 42.5, kind: "measurement" },
+                            {
+                              year: 2026,
+                              value: 40.0,
+                              low: 38.5,
+                              high: 41.5,
+                              kind: "projection",
+                            },
+                          ],
+                        },
+                      ],
+                      calloutBox: {
+                        id: "callout-solar",
+                        label: "Household benchmark",
+                        value: "18 kWh",
+                        detail: "Submitted household draw with rooftop solar.",
+                        sourceUrl: "client:submission",
+                      },
+                    },
+                  },
+                  {
+                    id: "scene-matrix",
+                    dimension: "Grid Policy",
+                    title: "Regulatory model comparison",
+                    summary:
+                      "Qualitative tradeoffs across grid settlement frameworks.",
+                    dimensionIds: ["consumo"],
+                    claimIds: ["c1"],
+                    beats: [
+                      {
+                        id: "beat-4",
+                        lead: "Settlement frameworks balance speed against oversight.",
+                        body: "Automatic net billing lowers friction for residential solar while multi-tier approvals prioritize grid stability.",
+                        focusIds: ["row-settlement"],
+                        claimIds: ["c1"],
+                      },
+                    ],
+                    visual: {
+                      kind: "comparative_matrix",
+                      title: "Grid policy framework comparison",
+                      subtitle: "Two institutional settlement models",
+                      leftColumn: "Automated Net Billing",
+                      rightColumn: "Managed Dispatch",
+                      rows: [
+                        {
+                          id: "row-settlement",
+                          criterion: "Export settlement",
+                          left: {
+                            status: "advantage",
+                            tag: "Instant credit",
+                            detail: "Monthly offset on residential bills.",
+                          },
+                          right: {
+                            status: "tradeoff",
+                            tag: "Scheduled review",
+                            detail:
+                              "Quarterly settlement with grid-fee adjustments.",
+                          },
+                          sourceUrl: "https://cnmc.es/proyeccion-2026",
+                        },
+                      ],
+                    },
+                  },
                 ],
               }),
               inputTokens: 30,
@@ -365,7 +474,13 @@ describe("Hydrated Variant C BuiltStoryArtifact at /r/:jobId", () => {
       expect(html).toContain("Premise qualified");
       expect(html).toContain('data-visual-kind="magnitude_comparison"');
       expect(html).toContain('data-visual-kind="tension_split"');
+      expect(html).toContain('data-visual-kind="trend_trajectory"');
+      expect(html).toContain('data-visual-kind="comparative_matrix"');
       expect(html).toContain('stroke-dasharray="4 2"');
+      expect(html).toContain('stroke-dasharray="6 4"');
+      expect(html).toContain("Automated Net Billing");
+      expect(html).toContain("pv-scrub-readout");
+      expect(html).toContain("pv-matrix-row");
       expect(html).toContain("Inspect quote");
       expect(html).not.toContain('class="citation"');
 

@@ -8,6 +8,7 @@ import {
   resolveSourceUrl,
 } from "./source-verification.js";
 import {
+  detectMixedTrendUnits,
   detectMixedVisualUnits,
   isValidWaffleBounds,
   mapVisualBlockUrls,
@@ -15,7 +16,12 @@ import {
   visualItemIds,
 } from "./visual-grounding.js";
 
-export { detectMixedVisualUnits, isValidWaffleBounds, visualItemIds };
+export {
+  detectMixedTrendUnits,
+  detectMixedVisualUnits,
+  isValidWaffleBounds,
+  visualItemIds,
+};
 
 export interface GroundingContext {
   claimIdMap: Map<string, string>;

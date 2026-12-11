@@ -515,4 +515,11 @@ describe("Storytelling orchestrator", () => {
       );
     }
   });
+
+  it("documents trend_trajectory and comparative_matrix selection rules in the Storytelling prompt", () => {
+    const prompt = buildStorytellingPrompt(sampleEvidence, sampleBrief);
+    expect(prompt).toContain("trend_trajectory");
+    expect(prompt).toContain("comparative_matrix");
+    expect(prompt).toMatch(/qualitative|policy/i);
+  });
 });
