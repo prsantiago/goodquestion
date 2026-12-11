@@ -9,7 +9,10 @@ import {
   reviewStory,
   validateStoryboardDeterministically,
 } from "../../src/orchestrator/story-review.js";
-import { sanitizeStoryboardSafely } from "../../src/orchestrator/story-review-validation.js";
+import {
+  normalizeStoryboardGrounding,
+  sanitizeStoryboardSafely,
+} from "../../src/orchestrator/story-review-validation.js";
 import {
   baseReviewBrief,
   makeValidReviewStoryboard,
@@ -495,5 +498,280 @@ describe("reviewStory: editorial review, single repair pass, and safe degradatio
     expect(storyboard.scenes[0].beats[0].focusIds).toEqual([]);
     expect(storyboard.brief.dimensionStrip[0].sceneId).toBe("scene-1");
     expect(StoryboardSchema.safeParse(storyboard).success).toBe(true);
+  });
+
+  it("canonicalizes sourceUrls and prunes focusIds for trend_trajectory and comparative_matrix", () => {
+    const sb = makeValidReviewStoryboard();
+    sb.scenes.push(
+      {
+        id: "scene-trend",
+        dimension: "Grid Trajectory",
+        title: "Multi-year load trajectory",
+        summary: "Observed load and projected range through 2030.",
+        dimensionIds: ["consumo"],
+        claimIds: ["c1"],
+        beats: [
+          {
+            id: "beat-trend-1",
+            lead: "Observed load rose steadily before diverging in projections.",
+            body: "Verified measurements establish the baseline through 2025 before model projections diverge.",
+            focusIds: ["s-national", "ann-2025", "callout-peak", "bad-id"],
+            claimIds: ["c1"],
+          },
+        ],
+        visual: {
+          kind: "trend_trajectory",
+          title: "Residential demand trajectory",
+          subtitle: "Observed through 2025 vs. 2026 forecast",
+          unit: "kWh",
+          yMax: 60,
+          splitYear: 2025,
+          series: [
+            {
+              id: "s-national",
+              label: "National average",
+              tone: "primary",
+              sourceUrl: "https://www.ree.es/consumo-2025/",
+              points: [
+                { year: 2024, value: 41.0, kind: "measurement" },
+                { year: 2025, value: 42.5, kind: "measurement" },
+                {
+                  year: 2026,
+                  value: 40.0,
+                  low: 38.5,
+                  high: 41.5,
+                  kind: "projection",
+                },
+              ],
+            },
+          ],
+          annotations: [
+            {
+              id: "ann-2025",
+              year: 2025,
+              value: 42.5,
+              label: "2025 baseline",
+              detail: "Observed national draw.",
+            },
+          ],
+          calloutBox: {
+            id: "callout-peak",
+            label: "Peak shift",
+            value: "18 kWh client",
+            detail: "Household solar shifts midday load.",
+            sourceUrl: "https://www.cnmc.es/proyeccion-2026/",
+          },
+        },
+      },
+      {
+        id: "scene-matrix",
+        dimension: "Regulatory Model",
+        title: "Institutional framework comparison",
+        summary: "Qualitative tradeoffs across tariff and grid access models.",
+        dimensionIds: ["consumo"],
+        claimIds: ["c1"],
+        beats: [
+          {
+            id: "beat-matrix-1",
+            lead: "Net-metering rules differ across frameworks.",
+            body: "Permitting and settlement rules shape household incentives for rooftop solar adoption.",
+            focusIds: ["row-metering", "ghost-row"],
+            claimIds: ["c1"],
+          },
+        ],
+        visual: {
+          kind: "comparative_matrix",
+          title: "Grid policy comparison",
+          subtitle: "Institutional mechanisms compared across two models",
+          leftColumn: "Model A",
+          rightColumn: "Model B",
+          rows: [
+            {
+              id: "row-metering",
+              criterion: "Self-consumption settlement",
+              left: {
+                status: "advantage",
+                tag: "Simplified net billing",
+                detail: "Automatic monthly credit for exported kWh.",
+              },
+              right: {
+                status: "tradeoff",
+                tag: "Manual registration",
+                detail: "Longer administrative onboarding window.",
+              },
+              sourceUrl: "https://www.ree.es/consumo-2025/",
+            },
+          ],
+        },
+      },
+    );
+
+    const normalized = normalizeStoryboardGrounding(
+      sb,
+      reviewEvidence,
+      reviewBrief,
+    );
+    const trendScene = normalized.scenes.find((s) => s.id === "scene-trend");
+    const matrixScene = normalized.scenes.find((s) => s.id === "scene-matrix");
+
+    expect(trendScene?.beats[0].focusIds).toEqual([
+      "s-national",
+      "ann-2025",
+      "callout-peak",
+    ]);
+    expect(matrixScene?.beats[0].focusIds).toEqual(["row-metering"]);
+
+    if (trendScene?.visual?.kind === "trend_trajectory") {
+      expect(trendScene.visual.series[0].sourceUrl).toBe(
+        "https://ree.es/consumo-2025",
+      );
+      expect(trendScene.visual.calloutBox?.sourceUrl).toBe(
+        "https://cnmc.es/proyeccion-2026",
+      );
+    } else {
+      throw new Error("Expected trend_trajectory visual");
+    }
+
+    if (matrixScene?.visual?.kind === "comparative_matrix") {
+      expect(matrixScene.visual.rows[0].sourceUrl).toBe(
+        "https://ree.es/consumo-2025",
+      );
+    } else {
+      throw new Error("Expected comparative_matrix visual");
+    }
+
+    const det = validateStoryboardDeterministically(
+      normalized,
+      reviewEvidence,
+      reviewBrief,
+    );
+    expect(det.passed).toBe(true);
+  });
+
+  it("rejects mixed_visual_units and unknown_source_url on trend_trajectory and comparative_matrix, and safely degrades broken visuals", () => {
+    const sb = makeValidReviewStoryboard();
+    sb.scenes.push(
+      {
+        id: "scene-bad-trend",
+        dimension: "Mixed Trend",
+        title: "Mixed unit trajectory",
+        summary: "Summary.",
+        dimensionIds: ["consumo"],
+        claimIds: ["c1"],
+        beats: [
+          {
+            id: "b-trend",
+            lead: "Lead.",
+            body: "Clean editorial body.",
+            focusIds: ["s-kwh", "s-pct"],
+            claimIds: ["c1"],
+          },
+        ],
+        visual: {
+          kind: "trend_trajectory",
+          title: "Mixed scale",
+          subtitle: "Sub",
+          unit: "kWh",
+          yMax: 100,
+          series: [
+            {
+              id: "s-kwh",
+              label: "Grid Load (kWh)",
+              tone: "primary",
+              sourceUrl: "https://ree.es/consumo-2025",
+              points: [
+                { year: 2024, value: 40, kind: "measurement" },
+                { year: 2025, value: 42.5, kind: "measurement" },
+              ],
+            },
+            {
+              id: "s-pct",
+              label: "Solar Share (%)",
+              tone: "contrast",
+              sourceUrl: "https://invented.example/trend",
+              points: [
+                { year: 2024, value: 12, kind: "measurement" },
+                { year: 2025, value: 14, kind: "measurement" },
+              ],
+            },
+          ],
+          calloutBox: {
+            id: "cb-bad",
+            label: "Bad source",
+            value: "10 GW",
+            detail: "Detail.",
+            sourceUrl: "https://invented.example/callout",
+          },
+        },
+      },
+      {
+        id: "scene-bad-matrix",
+        dimension: "Bad Matrix",
+        title: "Ungrounded matrix",
+        summary: "Summary.",
+        dimensionIds: ["consumo"],
+        claimIds: ["c1"],
+        beats: [
+          {
+            id: "b-matrix",
+            lead: "Lead.",
+            body: "Clean editorial body.",
+            focusIds: ["r-bad"],
+            claimIds: ["c1"],
+          },
+        ],
+        visual: {
+          kind: "comparative_matrix",
+          title: "Policy matrix",
+          subtitle: "Sub",
+          leftColumn: "A",
+          rightColumn: "B",
+          rows: [
+            {
+              id: "r-bad",
+              criterion: "Licensing",
+              left: { status: "advantage", tag: "Fast", detail: "Detail A" },
+              right: { status: "tradeoff", tag: "Slow", detail: "Detail B" },
+              sourceUrl: "https://invented.example/matrix",
+            },
+          ],
+        },
+      },
+    );
+
+    const det = validateStoryboardDeterministically(
+      sb,
+      reviewEvidence,
+      reviewBrief,
+    );
+    expect(det.passed).toBe(false);
+    expect(
+      det.issues.some(
+        (i) =>
+          i.sceneId === "scene-bad-trend" && i.code === "mixed_visual_units",
+      ),
+    ).toBe(true);
+    expect(
+      det.issues.some(
+        (i) =>
+          i.sceneId === "scene-bad-trend" && i.code === "unknown_source_url",
+      ),
+    ).toBe(true);
+    expect(
+      det.issues.some(
+        (i) =>
+          i.sceneId === "scene-bad-matrix" && i.code === "unknown_source_url",
+      ),
+    ).toBe(true);
+
+    const { storyboard: sanitized, degradedSceneIds } =
+      sanitizeStoryboardSafely(sb, reviewEvidence, reviewBrief);
+    expect(degradedSceneIds).toContain("scene-bad-trend");
+    expect(degradedSceneIds).toContain("scene-bad-matrix");
+    const degradedMatrix = sanitized.scenes.find(
+      (s) => s.id === "scene-bad-matrix",
+    );
+    expect(degradedMatrix?.visual).toBeUndefined();
+    expect(degradedMatrix?.beats[0].focusIds).toEqual([]);
   });
 });

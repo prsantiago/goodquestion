@@ -2,7 +2,9 @@ import { useState } from "react";
 import { CLIENT_SOURCE_URL } from "../domain/evidence.js";
 import type { TensionSplitBlock, VisualBlock } from "../domain/storyboard.js";
 import { MagnitudeComparisonSvg } from "./svg-magnitude.js";
+import { ComparativeMatrixSvg } from "./svg-matrix.js";
 import { sourceLabelByUrl, type VisualPalette } from "./svg-palette.js";
+import { TrendTrajectorySvg } from "./svg-trend.js";
 
 export function TensionSplitSvg({
   block,
@@ -144,6 +146,24 @@ export function VisualBlockView({
     case "magnitude_comparison":
       return (
         <MagnitudeComparisonSvg
+          block={block}
+          activeFocusIds={activeFocusIds}
+          sourceTitles={sourceTitles}
+          palette={palette}
+        />
+      );
+    case "trend_trajectory":
+      return (
+        <TrendTrajectorySvg
+          block={block}
+          activeFocusIds={activeFocusIds}
+          sourceTitles={sourceTitles}
+          palette={palette}
+        />
+      );
+    case "comparative_matrix":
+      return (
+        <ComparativeMatrixSvg
           block={block}
           activeFocusIds={activeFocusIds}
           sourceTitles={sourceTitles}

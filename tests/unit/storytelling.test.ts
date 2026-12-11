@@ -4,6 +4,7 @@ import type { Submission } from "../../src/domain/brief.js";
 import type { EvidenceBase } from "../../src/domain/evidence.js";
 import type { Storyboard } from "../../src/domain/storyboard.js";
 import { generateStoryboard } from "../../src/orchestrator/storytelling.js";
+import { buildStorytellingPrompt } from "../../src/orchestrator/prompts.js";
 import {
   normalizeStoryboardGrounding,
   validateStoryboardDeterministically,
@@ -388,5 +389,12 @@ describe("Storytelling orchestrator", () => {
     expect(det.issues.some((i) => i.code === "unknown_dimension_id")).toBe(
       true,
     );
+  });
+
+  it("documents trend_trajectory and comparative_matrix selection rules in the Storytelling prompt", () => {
+    const prompt = buildStorytellingPrompt(sampleEvidence, sampleBrief);
+    expect(prompt).toContain("trend_trajectory");
+    expect(prompt).toContain("comparative_matrix");
+    expect(prompt).toMatch(/qualitative|policy/i);
   });
 });

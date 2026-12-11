@@ -203,11 +203,13 @@ export function buildStorytellingPrompt(
     "- Write 100% clean editorial prose. NEVER leak internal tokens or metadata into any headline, summary, lead, or beat body (forbidden: '(c1, measurement, singleSource=true)', '[c1]', 'singleSource=true', 'isSingleSource', 'client:submission', 'claimIds').",
     "- Do NOT repeat the same finding across executiveSummary, scene.summary, and beat.body. Keep executiveSummary to 2-3 tight sentences and each beat.body to 45-75 words advancing one distinct analytical point.",
     "- Every dimensionStrip[].sceneId MUST match an exact scene.id in scenes.",
-    "- Every beat.focusIds entry MUST match an item.id (or sideA.id / sideB.id) in that scene's visual block.",
+    "- Every beat.focusIds entry MUST match a valid visual element ID in that scene's visual block (item.id for magnitude_comparison; series.id, annotation.id, or calloutBox.id for trend_trajectory; row.id for comparative_matrix; sideA.id or sideB.id for tension_split).",
     "- Every scene.claimIds and beat.claimIds entry MUST reference verified claim IDs from the evidence.",
-    "VISUAL BLOCK RULES (choose 'magnitude_comparison' or 'tension_split'):",
-    "- SINGLE-UNIT INTEGRITY: In 'magnitude_comparison', every item MUST share the exact same unit as visual.unit. Never mix percentages (%) with currency ($), headcount, or energy units on one scale.",
-    "- Distinguish 'measurement' (group='measured') from 'projection' (group='planned') accurately.",
+    "VISUAL BLOCK RULES (choose 'magnitude_comparison', 'trend_trajectory', 'comparative_matrix', or 'tension_split'):",
+    "- SINGLE-UNIT INTEGRITY: In 'magnitude_comparison' and 'trend_trajectory', every plotted item or series MUST share the exact same unit as visual.unit. Never mix percentages (%) with currency ($), headcount, or energy units on one scale.",
+    "- Use 'magnitude_comparison' to compare magnitudes across entities or groups, distinguishing 'measurement' (group='measured') from 'projection' (group='planned') accurately.",
+    "- Use 'trend_trajectory' for longitudinal multi-series trends over years on a shared single-unit scale, separating observed 'measurement' points from 'projection' points (with optional low/high uncertainty bounds, splitYear divider, annotations, and calloutBox).",
+    "- Use 'comparative_matrix' for qualitative, regulatory, institutional, or policy dimensions comparing two approaches (leftColumn vs. rightColumn) across criteria with 'advantage', 'tradeoff', or 'neutral' badges.",
     "- Whenever Disagreements are present in the evidence, include at least one complete 'tension_split' scene with both sideA and sideB populated (stance, tagline, summary, supportingPoints, quote, sourceUrl).",
     clientAvailable
       ? `- Use ONLY exact URLs listed in Valid Sources, or '${CLIENT_SOURCE_URL}' strictly for client-submitted data.`

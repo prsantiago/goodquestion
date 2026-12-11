@@ -212,6 +212,150 @@ describe("Storyboard, VisualBlock & BuiltStoryArtifact domain schemas", () => {
     ).toBe(false);
   });
 
+  it("validates domain-agnostic trend_trajectory and comparative_matrix blocks and rejects region-specific legacy fields", () => {
+    const validTrend = {
+      kind: "trend_trajectory",
+      title: "Data-center share of electricity demand",
+      subtitle: "Observed through 2024 vs. 2030 projections",
+      unit: "% of total electricity",
+      yMax: 15,
+      splitYear: 2024,
+      footnote: "Sources: IEA and national grid operators.",
+      series: [
+        {
+          id: "series-a",
+          label: "Region A",
+          tone: "primary",
+          sourceUrl: "https://example.org/energy-2025",
+          points: [
+            { year: 2019, value: 2.0, kind: "measurement" },
+            { year: 2024, value: 4.0, kind: "measurement" },
+            {
+              year: 2030,
+              value: 12.4,
+              low: 11.8,
+              high: 13.0,
+              kind: "projection",
+            },
+          ],
+        },
+        {
+          id: "series-b",
+          label: "Region B",
+          tone: "contrast",
+          sourceUrl: "https://example.org/energy-2025",
+          points: [
+            { year: 2019, value: 1.7, kind: "measurement" },
+            { year: 2024, value: 2.2, kind: "measurement" },
+            { year: 2030, value: 4.5, low: 4.0, high: 5.0, kind: "projection" },
+          ],
+        },
+      ],
+      annotations: [
+        {
+          id: "ann-2024",
+          year: 2024,
+          value: 4.0,
+          label: "2024 measured",
+          detail: "Observed baseline before projected surge.",
+        },
+      ],
+      calloutBox: {
+        id: "callout-grid",
+        label: "Grid bottleneck",
+        value: "1.4 GW shortfall",
+        detail: "Permitting delays constrain near-term capacity.",
+        sourceUrl: "https://example.org/grid-2025",
+      },
+    };
+    expect(VisualBlockSchema.safeParse(validTrend).success).toBe(true);
+
+    // Rejects prototype region-specific trend series without tone
+    expect(
+      VisualBlockSchema.safeParse({
+        ...validTrend,
+        series: [
+          {
+            id: "series-legacy",
+            label: "US",
+            region: "us",
+            sourceUrl: "https://example.org/energy-2025",
+            points: [
+              { year: 2024, value: 4.0, kind: "measurement" },
+              { year: 2030, value: 12.4, kind: "projection" },
+            ],
+          },
+        ],
+      }).success,
+    ).toBe(false);
+
+    const validMatrix = {
+      kind: "comparative_matrix",
+      title: "Regulatory & institutional comparison",
+      subtitle: "Qualitative assessment across key policy criteria",
+      leftColumn: "Model A",
+      rightColumn: "Model B",
+      footnote: "Sources: Regulatory filings (2025).",
+      rows: [
+        {
+          id: "row-permitting",
+          criterion: "Permitting speed",
+          left: {
+            status: "advantage",
+            tag: "Fast-track approvals",
+            detail: "Average 9-month review cycle for new capacity.",
+          },
+          right: {
+            status: "tradeoff",
+            tag: "Multi-tier review",
+            detail: "Requires regional and federal sign-off.",
+          },
+          sourceUrl: "https://example.org/policy-2025",
+        },
+        {
+          id: "row-standards",
+          criterion: "Interoperability standards",
+          left: {
+            status: "neutral",
+            tag: "Voluntary industry specs",
+            detail: "Relies on consortium-led APIs.",
+          },
+          right: {
+            status: "advantage",
+            tag: "Harmonized framework",
+            detail: "Mandates portable open standards across operators.",
+          },
+          sourceUrl: "https://example.org/policy-2025",
+        },
+      ],
+    };
+    expect(VisualBlockSchema.safeParse(validMatrix).success).toBe(true);
+
+    // Rejects prototype EU/US domain-leaked matrix rows
+    expect(
+      VisualBlockSchema.safeParse({
+        kind: "comparative_matrix",
+        title: "Leaky matrix",
+        subtitle: "Sub",
+        leftColumn: "US",
+        rightColumn: "EU",
+        rows: [
+          {
+            id: "r1",
+            criterion: "Policy",
+            usStatus: "advantage",
+            usTag: "Fast",
+            usDetail: "Detail",
+            euStatus: "tradeoff",
+            euTag: "Slow",
+            euDetail: "Detail",
+            sourceUrl: "https://example.org/policy-2025",
+          },
+        ],
+      }).success,
+    ).toBe(false);
+  });
+
   it("validates BuiltStoryArtifactSchema as a pure domain schema", () => {
     const parsed = BuiltStoryArtifactSchema.safeParse({
       storyId: "story-1",

@@ -9,6 +9,7 @@ import {
 } from "./source-verification.js";
 import {
   buildGroundingContext,
+  detectMixedTrendUnits,
   detectMixedVisualUnits,
   normalizeStoryboardGrounding,
   sanitizeStoryboardSafely,
@@ -92,6 +93,55 @@ function validateVisualBlock(
       }
       for (const item of visual.items) {
         checkUrl(item.sourceUrl);
+      }
+      break;
+    case "trend_trajectory":
+      if (
+        visual.series.length === 0 ||
+        visual.series.some((s) => s.points.length === 0)
+      ) {
+        issues.push({
+          sceneId,
+          code: "empty_visual_items",
+          message: `Visual block trend_trajectory in ${sceneId} has no series or points.`,
+        });
+      }
+      if (!visual.unit.trim()) {
+        issues.push({
+          sceneId,
+          code: "missing_unit",
+          message: `Visual block trend_trajectory in ${sceneId} is missing an explicit unit.`,
+        });
+      } else if (
+        detectMixedTrendUnits(
+          visual.unit,
+          visual.series.map((s) => s.label),
+          (visual.annotations ?? []).map((a) => a.label),
+        )
+      ) {
+        issues.push({
+          sceneId,
+          code: "mixed_visual_units",
+          message: `Visual block trend_trajectory in ${sceneId} mixes incompatible units on one scale (declared unit: "${visual.unit}").`,
+        });
+      }
+      for (const series of visual.series) {
+        checkUrl(series.sourceUrl);
+      }
+      if (visual.calloutBox) {
+        checkUrl(visual.calloutBox.sourceUrl);
+      }
+      break;
+    case "comparative_matrix":
+      if (visual.rows.length === 0) {
+        issues.push({
+          sceneId,
+          code: "empty_visual_items",
+          message: `Visual block comparative_matrix in ${sceneId} has no rows.`,
+        });
+      }
+      for (const row of visual.rows) {
+        checkUrl(row.sourceUrl);
       }
       break;
     case "tension_split": {
