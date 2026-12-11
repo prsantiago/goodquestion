@@ -946,4 +946,87 @@ describe("reviewStory: editorial review, single repair pass, and safe degradatio
     expect(degradedMatrix?.visual).toBeUndefined();
     expect(degradedMatrix?.beats[0].focusIds).toEqual([]);
   });
+
+  it("rejects (measurement c1), composite slash units with raw counts, and strips ungrounded trend calloutBox", () => {
+    const sb = makeValidReviewStoryboard();
+    sb.scenes[0].beats[0].body =
+      "Observed grid draw reached 42.5 kWh (measurement c1) while future demand varies (projection c2).";
+    if (sb.scenes[0].visual?.kind === "magnitude_comparison") {
+      sb.scenes[0].visual.unit = "people / percentage";
+      sb.scenes[0].visual.items[0].displayValue = "120,000";
+      sb.scenes[0].visual.items[1].displayValue = "14%";
+    }
+    sb.scenes.push({
+      id: "scene-trend-callout",
+      dimension: "Grid Trajectory",
+      title: "Trajectory with ungrounded callout",
+      summary: "Valid series paired with an ungrounded callout box.",
+      dimensionIds: ["consumo"],
+      claimIds: ["c1"],
+      beats: [
+        {
+          id: "b-tc",
+          lead: "Series remains grounded.",
+          body: "Observed demand stays valid even if the callout box is ungrounded.",
+          focusIds: ["s-ok", "callout-bad"],
+          claimIds: ["c1"],
+        },
+      ],
+      visual: {
+        kind: "trend_trajectory",
+        title: "Demand",
+        subtitle: "kWh over time",
+        unit: "kWh",
+        yMax: 60,
+        series: [
+          {
+            id: "s-ok",
+            label: "National",
+            tone: "primary",
+            sourceUrl: "https://ree.es/consumo-2025",
+            points: [
+              { year: 2024, value: 40, kind: "measurement" },
+              { year: 2025, value: 42.5, kind: "measurement" },
+            ],
+          },
+        ],
+        calloutBox: {
+          id: "callout-bad",
+          label: "Unverified note",
+          value: "99 kWh",
+          detail: "Ungrounded external reference.",
+          sourceUrl: "https://ungrounded.example/missing",
+        },
+      },
+    });
+
+    const det = validateStoryboardDeterministically(
+      sb,
+      reviewEvidence,
+      reviewBrief,
+    );
+    expect(det.passed).toBe(false);
+    expect(
+      det.issues.some(
+        (i) => i.sceneId === "scene-1" && i.code === "leaked_internal_metadata",
+      ),
+    ).toBe(true);
+    expect(
+      det.issues.some(
+        (i) => i.sceneId === "scene-1" && i.code === "mixed_visual_units",
+      ),
+    ).toBe(true);
+
+    const { storyboard: sanitized, degradedSceneIds } =
+      sanitizeStoryboardSafely(sb, reviewEvidence, reviewBrief);
+    expect(degradedSceneIds).toContain("scene-trend-callout");
+    const trendScene = sanitized.scenes.find(
+      (s) => s.id === "scene-trend-callout",
+    );
+    expect(trendScene?.visual?.kind).toBe("trend_trajectory");
+    if (trendScene?.visual?.kind === "trend_trajectory") {
+      expect(trendScene.visual.calloutBox).toBeUndefined();
+    }
+    expect(trendScene?.beats[0].focusIds).toEqual(["s-ok"]);
+  });
 });

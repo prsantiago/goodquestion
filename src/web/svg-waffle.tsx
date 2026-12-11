@@ -1,11 +1,8 @@
 import { useState } from "react";
 import { CLIENT_SOURCE_URL } from "../domain/evidence.js";
 import type { WaffleShareBlock } from "../domain/storyboard.js";
-import {
-  sourceLabelByUrl,
-  toneColor,
-  type VisualPalette,
-} from "./svg-palette.js";
+import { sourceLabelByUrl } from "./source-attribution.js";
+import { toneColor, type VisualPalette } from "./svg-palette.js";
 
 export function WaffleShareSvg({
   block,

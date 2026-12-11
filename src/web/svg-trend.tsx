@@ -5,11 +5,8 @@ import type {
   TrendTrajectoryPoint,
 } from "../domain/storyboard.js";
 import { truncateSvgLabel } from "./svg-layout.js";
-import {
-  sourceLabelByUrl,
-  toneColor,
-  type VisualPalette,
-} from "./svg-palette.js";
+import { sourceLabelByUrl } from "./source-attribution.js";
+import { toneColor, type VisualPalette } from "./svg-palette.js";
 import {
   computeTrendGeometry,
   formatAxisTick,

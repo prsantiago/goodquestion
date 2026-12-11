@@ -1,13 +1,14 @@
-import { useEffect, useState } from "react";
-import { CLIENT_SOURCE_URL, type Claim } from "../domain/evidence.js";
+import { useState } from "react";
+import type { Claim } from "../domain/evidence.js";
 import type { Scene } from "../domain/storyboard.js";
 import type { ResearchAnswer } from "../orchestrator/research-answer.js";
 import {
-  BRIEFING_PALETTE,
-  sourceLabelByUrl,
+  useScrollAttributeObserver,
   useScrollBeatObserver,
-} from "./svg-palette.js";
-import { VisualBlockView } from "./svg-tension.js";
+} from "./scroll-observer.js";
+import { SourceAttribution, sourceLabelByUrl } from "./source-attribution.js";
+import { BRIEFING_PALETTE } from "./svg-palette.js";
+import { VisualBlockView } from "./visual-block-view.js";
 
 function StorySceneChapter({
   scene,
@@ -99,19 +100,12 @@ function StorySceneChapter({
                           className="vc-quote-item"
                         >
                           <blockquote>“{cit.quote}”</blockquote>
-                          {cit.sourceUrl === CLIENT_SOURCE_URL ? (
-                            <span className="vc-quote-meta">
-                              Client evidence · unverified externally
-                            </span>
-                          ) : (
-                            <a
-                              href={cit.sourceUrl}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                            >
-                              {sourceLabelByUrl(sourceTitles, cit.sourceUrl)}
-                            </a>
-                          )}
+                          <SourceAttribution
+                            sourceUrl={cit.sourceUrl}
+                            sourceTitles={sourceTitles}
+                            clientText="Client evidence · unverified externally"
+                            metaClassName="vc-quote-meta"
+                          />
                         </div>
                       )),
                     )}
@@ -150,33 +144,16 @@ export function StoryPage({ result }: { result: ResearchAnswer }) {
   const sources = result.documents;
   const sourceTitles = new Map(sources.map((s) => [s.url, s.title]));
   const claimsById = new Map(evidence.claims.map((c) => [c.id, c]));
-  const [activeSceneId, setActiveSceneId] = useState(scenes[0]?.id ?? "");
-
-  useEffect(() => {
-    if (
-      scenes.length === 0 ||
-      typeof window === "undefined" ||
-      !("IntersectionObserver" in window)
-    ) {
-      return;
-    }
-    const elements = scenes
-      .map((sc) => document.querySelector(`[data-scene-id="${sc.id}"]`))
-      .filter((el): el is Element => el !== null);
-    if (!elements.length) return;
-    const observer = new IntersectionObserver(
-      (entries) => {
-        const hit = entries.find((e) => e.isIntersecting);
-        if (hit) {
-          const sid = hit.target.getAttribute("data-scene-id");
-          if (sid) setActiveSceneId(sid);
-        }
-      },
-      { rootMargin: "-20% 0px -65% 0px", threshold: 0.05 },
-    );
-    elements.forEach((el) => observer.observe(el));
-    return () => observer.disconnect();
-  }, [scenes.map((s) => s.id).join("|")]);
+  const [activeSceneId] = useScrollAttributeObserver(
+    scenes.map((s) => s.id),
+    scenes[0]?.id ?? "",
+    {
+      attribute: "data-scene-id",
+      rootMargin: "-20% 0px -65% 0px",
+      threshold: 0.05,
+      pickHighestRatio: false,
+    },
+  );
 
   const hasClientEvaluation =
     evidence.clientEvidenceEvaluation.confirmedPoints.length > 0 ||

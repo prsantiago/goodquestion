@@ -6,7 +6,7 @@ import type {
   TrendTrajectoryBlock,
 } from "../../src/domain/storyboard.js";
 import { BRIEFING_PALETTE } from "../../src/web/svg-palette.js";
-import { VisualBlockView } from "../../src/web/svg-tension.js";
+import { VisualBlockView } from "../../src/web/visual-block-view.js";
 
 const sourceTitles = new Map<string, string>([
   ["https://example.org/energy-2025", "IEA Energy Outlook 2025"],

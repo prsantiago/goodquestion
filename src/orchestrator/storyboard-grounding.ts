@@ -10,6 +10,7 @@ import {
 import {
   detectMixedTrendUnits,
   detectMixedVisualUnits,
+  isCompleteTensionSplit,
   isValidWaffleBounds,
   mapVisualBlockUrls,
   sanitizeVisualBlock,
@@ -19,6 +20,7 @@ import {
 export {
   detectMixedTrendUnits,
   detectMixedVisualUnits,
+  isCompleteTensionSplit,
   isValidWaffleBounds,
   visualItemIds,
 };

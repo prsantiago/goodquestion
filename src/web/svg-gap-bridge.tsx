@@ -6,7 +6,8 @@ import {
   resolveHorizontalLabels,
   truncateSvgLabel,
 } from "./svg-layout.js";
-import { sourceLabelByUrl, type VisualPalette } from "./svg-palette.js";
+import { sourceLabelByUrl } from "./source-attribution.js";
+import type { VisualPalette } from "./svg-palette.js";
 
 function buildDomainTicks(domainMax: number): number[] {
   if (!(domainMax > 0) || !Number.isFinite(domainMax)) return [0];

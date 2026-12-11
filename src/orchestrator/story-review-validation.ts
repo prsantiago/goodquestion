@@ -11,6 +11,7 @@ import {
   buildGroundingContext,
   detectMixedTrendUnits,
   detectMixedVisualUnits,
+  isCompleteTensionSplit,
   isValidWaffleBounds,
   normalizeStoryboardGrounding,
   sanitizeStoryboardSafely,
@@ -28,6 +29,7 @@ const LEAKED_METADATA_PATTERNS: RegExp[] = [
   /\b(?:isSingleSource|singleSource|sourceIndependence|isClientProvided|figureKind|claimIds?)\s*=/i,
   /\bclient:submission\b/i,
   /\(\s*c\d+\s*(?:,|\))/i,
+  /\(\s*(?:measurement|projection)\s+c\d+\s*\)/i,
   /\[\s*c\d+(?:\s*,\s*c\d+)*\s*\]/i,
 ];
 
@@ -199,30 +201,15 @@ function validateVisualBlock(
       break;
     case "tension_split": {
       hasTensionSplit = true;
-      const a = visual.sideA;
-      const b = visual.sideB;
-      const incomplete =
-        !visual.axisLabel.trim() ||
-        !visual.synthesisNote.trim() ||
-        !a.stance.trim() ||
-        !a.tagline.trim() ||
-        !a.summary.trim() ||
-        !a.quote.trim() ||
-        !a.sourceUrl.trim() ||
-        !b.stance.trim() ||
-        !b.tagline.trim() ||
-        !b.summary.trim() ||
-        !b.quote.trim() ||
-        !b.sourceUrl.trim();
-      if (incomplete) {
+      if (!isCompleteTensionSplit(visual)) {
         issues.push({
           sceneId,
           code: "incomplete_tension_split",
           message: `Visual block tension_split in ${sceneId} must populate both sides (stance, tagline, summary, quote, sourceUrl) plus axisLabel and synthesisNote.`,
         });
       }
-      checkUrl(a.sourceUrl);
-      checkUrl(b.sourceUrl);
+      checkUrl(visual.sideA.sourceUrl);
+      checkUrl(visual.sideB.sourceUrl);
       break;
     }
   }

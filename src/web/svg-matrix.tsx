@@ -4,7 +4,8 @@ import type {
   ComparativeMatrixBlock,
   MatrixStatus,
 } from "../domain/storyboard.js";
-import { sourceLabelByUrl, type VisualPalette } from "./svg-palette.js";
+import { sourceLabelByUrl } from "./source-attribution.js";
+import type { VisualPalette } from "./svg-palette.js";
 
 function StatusGlyph({
   status,

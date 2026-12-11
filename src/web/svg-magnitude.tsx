@@ -5,23 +5,15 @@ import type {
   MagnitudeComparisonItem,
 } from "../domain/storyboard.js";
 import { estimateTextWidth, truncateSvgLabel } from "./svg-layout.js";
-import {
-  sourceLabelByUrl,
-  toneColor,
-  type VisualPalette,
-} from "./svg-palette.js";
+import { sourceLabelByUrl } from "./source-attribution.js";
+import { toneColor, type VisualBlockProps } from "./svg-palette.js";
 
 export function MagnitudeComparisonSvg({
   block,
   activeFocusIds,
   sourceTitles,
   palette,
-}: {
-  block: MagnitudeComparisonBlock;
-  activeFocusIds: string[];
-  sourceTitles: ReadonlyMap<string, string>;
-  palette: VisualPalette;
-}) {
+}: VisualBlockProps<MagnitudeComparisonBlock>) {
   const [hoveredId, setHoveredId] = useState<string | null>(null);
   const maxVal = Math.max(
     ...block.items.map((item) => Math.abs(item.value)),

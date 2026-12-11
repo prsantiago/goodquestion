@@ -1,107 +1,31 @@
 import type { VisualBlock } from "../domain/storyboard.js";
 import { resolveSourceUrl } from "./source-verification.js";
+import {
+  detectMixedTrendUnits,
+  detectMixedVisualUnits,
+} from "./unit-integrity.js";
 
-const KNOWN_UNIT_PATTERN =
-  /\b(kwh|mwh|gwh|twh|kw|mw|gw|tw|mtco2e?|gtco2e?|co2e?|bps|pp|ppm)\b/i;
+export { detectMixedTrendUnits, detectMixedVisualUnits };
 
-function classifyUnitFamily(raw: string): string | null {
-  const text = raw.trim().toLowerCase();
-  if (!text) return null;
-  if (text.includes("%") || /\bpercent(?:age)?\b|\bpct\b/.test(text)) {
-    return "percent";
-  }
-  if (/[$€£¥]|\b(usd|eur|gbp)\b/.test(text)) {
-    return "currency";
-  }
-  if (/\d\s*x\b/.test(text)) {
-    return "multiplier";
-  }
-  const cleaned = text
-    .replace(
-      /^[+-]?\d[\d,.\s]*(?:[kmbt]|bn|mn|million|billion|thousand)?\b/i,
-      "",
-    )
-    .trim();
-  return cleaned || null;
-}
-
-function extractExplicitUnitFamily(raw: string): string | null {
-  const text = raw.trim().toLowerCase();
-  if (!text) return null;
-  if (text.includes("%") || /\bpercent(?:age)?\b|\bpct\b/.test(text)) {
-    return "percent";
-  }
-  if (/[$€£¥]|\b(usd|eur|gbp)\b/.test(text)) {
-    return "currency";
-  }
-  const known = text.match(KNOWN_UNIT_PATTERN);
-  if (known) return known[1].toLowerCase();
-  const paren = text.match(/\(([^()]{1,16})\)/);
-  if (paren) {
-    const inner = paren[1].trim();
-    if (inner && !/^\d{4}(?:[–-]\d{4})?$/.test(inner)) {
-      return classifyUnitFamily(inner);
-    }
-  }
-  return null;
-}
-
-function unitDeclaresMixedFamilies(unit: string): boolean {
-  const text = unit.trim().toLowerCase();
-  const hasPercent =
-    text.includes("%") || /\bpercent(?:age)?\b|\bpct\b/.test(text);
-  const hasCurrency = /[$€£¥]|\b(usd|eur|gbp)\b/.test(text);
-  if (hasPercent && hasCurrency) return true;
-  const knownMatches = new Set(
-    [...text.matchAll(new RegExp(KNOWN_UNIT_PATTERN.source, "gi"))].map((m) =>
-      m[1].toLowerCase(),
-    ),
+export function isCompleteTensionSplit(
+  visual: Extract<VisualBlock, { kind: "tension_split" }>,
+): boolean {
+  const a = visual.sideA;
+  const b = visual.sideB;
+  return (
+    Boolean(visual.axisLabel.trim()) &&
+    Boolean(visual.synthesisNote.trim()) &&
+    Boolean(a.stance.trim()) &&
+    Boolean(a.tagline.trim()) &&
+    Boolean(a.summary.trim()) &&
+    Boolean(a.quote.trim()) &&
+    Boolean(a.sourceUrl.trim()) &&
+    Boolean(b.stance.trim()) &&
+    Boolean(b.tagline.trim()) &&
+    Boolean(b.summary.trim()) &&
+    Boolean(b.quote.trim()) &&
+    Boolean(b.sourceUrl.trim())
   );
-  if (knownMatches.size > 1) return true;
-  return (hasPercent || hasCurrency) && knownMatches.size > 0;
-}
-
-export function detectMixedVisualUnits(
-  declaredUnit: string,
-  displayValues: string[],
-): boolean {
-  if (unitDeclaresMixedFamilies(declaredUnit)) return true;
-  const declaredFamily = classifyUnitFamily(declaredUnit);
-  const itemFamilies = new Set<string>();
-  for (const val of displayValues) {
-    const family = classifyUnitFamily(val);
-    if (!family) continue;
-    if (
-      declaredFamily &&
-      (family === "percent" ||
-        declaredFamily === "percent" ||
-        family === "currency" ||
-        declaredFamily === "currency") &&
-      family !== declaredFamily
-    ) {
-      return true;
-    }
-    itemFamilies.add(family);
-  }
-  return itemFamilies.size > 1;
-}
-
-export function detectMixedTrendUnits(
-  declaredUnit: string,
-  seriesLabels: string[],
-  annotationLabels: string[] = [],
-): boolean {
-  if (unitDeclaresMixedFamilies(declaredUnit)) return true;
-  const declaredFamily =
-    extractExplicitUnitFamily(declaredUnit) ?? classifyUnitFamily(declaredUnit);
-  const detectedFamilies = new Set<string>();
-  for (const label of [...seriesLabels, ...annotationLabels]) {
-    const family = extractExplicitUnitFamily(label);
-    if (!family) continue;
-    if (declaredFamily && family !== declaredFamily) return true;
-    detectedFamilies.add(family);
-  }
-  return detectedFamilies.size > 1;
 }
 
 export function isValidWaffleBounds(
@@ -317,9 +241,10 @@ export function sanitizeVisualBlock(
           calloutDegraded = true;
         }
       }
+      const { calloutBox: _origCallout, ...trendRest } = visual;
       return {
         visual: {
-          ...visual,
+          ...trendRest,
           unit: visual.unit.trim(),
           series: validSeries,
           ...(sanitizedCallout ? { calloutBox: sanitizedCallout } : {}),
@@ -343,20 +268,9 @@ export function sanitizeVisualBlock(
       const b = visual.sideB;
       const urlA = resolveSourceUrl(a.sourceUrl, validSourceUrls);
       const urlB = resolveSourceUrl(b.sourceUrl, validSourceUrls);
-      const valid =
-        Boolean(visual.axisLabel.trim()) &&
-        Boolean(visual.synthesisNote.trim()) &&
-        Boolean(a.stance.trim()) &&
-        Boolean(a.tagline.trim()) &&
-        Boolean(a.summary.trim()) &&
-        Boolean(a.quote.trim()) &&
-        Boolean(b.stance.trim()) &&
-        Boolean(b.tagline.trim()) &&
-        Boolean(b.summary.trim()) &&
-        Boolean(b.quote.trim()) &&
-        urlA !== null &&
-        urlB !== null;
-      if (!valid) return { visual: undefined, degraded: true };
+      if (!isCompleteTensionSplit(visual) || urlA === null || urlB === null) {
+        return { visual: undefined, degraded: true };
+      }
       return {
         visual: {
           ...visual,

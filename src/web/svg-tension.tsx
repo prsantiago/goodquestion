@@ -1,24 +1,14 @@
 import { useState } from "react";
-import { CLIENT_SOURCE_URL } from "../domain/evidence.js";
-import type { TensionSplitBlock, VisualBlock } from "../domain/storyboard.js";
-import { GapBridgeSvg } from "./svg-gap-bridge.js";
-import { MagnitudeComparisonSvg } from "./svg-magnitude.js";
-import { ComparativeMatrixSvg } from "./svg-matrix.js";
-import { sourceLabelByUrl, type VisualPalette } from "./svg-palette.js";
-import { TrendTrajectorySvg } from "./svg-trend.js";
-import { WaffleShareSvg } from "./svg-waffle.js";
+import type { TensionSplitBlock } from "../domain/storyboard.js";
+import { SourceAttribution } from "./source-attribution.js";
+import type { VisualBlockProps } from "./svg-palette.js";
 
 export function TensionSplitSvg({
   block,
   activeFocusIds,
   sourceTitles,
   palette,
-}: {
-  block: TensionSplitBlock;
-  activeFocusIds: string[];
-  sourceTitles: ReadonlyMap<string, string>;
-  palette: VisualPalette;
-}) {
+}: VisualBlockProps<TensionSplitBlock>) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const sides = [
     { side: block.sideA, color: palette.primary, badge: "Position A" },
@@ -74,7 +64,6 @@ export function TensionSplitSvg({
           const showQuote =
             selectedId === side.id ||
             (activeFocusIds.length === 1 && isFocused);
-          const isClient = side.sourceUrl === CLIENT_SOURCE_URL;
           return (
             <article
               key={side.id}
@@ -105,21 +94,14 @@ export function TensionSplitSvg({
               {showQuote && (
                 <blockquote className="pv-tension-quote">
                   <span>“{side.quote}”</span>
-                  {isClient ? (
-                    <span className="pv-source-meta">
-                      Source: Client evidence
-                    </span>
-                  ) : (
-                    <a
-                      href={side.sourceUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="pv-source-trigger"
-                      onClick={(e) => e.stopPropagation()}
-                    >
-                      Source: {sourceLabelByUrl(sourceTitles, side.sourceUrl)}
-                    </a>
-                  )}
+                  <SourceAttribution
+                    sourceUrl={side.sourceUrl}
+                    sourceTitles={sourceTitles}
+                    prefix="Source: "
+                    linkClassName="pv-source-trigger"
+                    metaClassName="pv-source-meta"
+                    stopPropagation
+                  />
                 </blockquote>
               )}
             </article>
@@ -131,73 +113,4 @@ export function TensionSplitSvg({
       </div>
     </div>
   );
-}
-
-export function VisualBlockView({
-  block,
-  activeFocusIds,
-  sourceTitles,
-  palette,
-}: {
-  block: VisualBlock;
-  activeFocusIds: string[];
-  sourceTitles: ReadonlyMap<string, string>;
-  palette: VisualPalette;
-}) {
-  switch (block.kind) {
-    case "magnitude_comparison":
-      return (
-        <MagnitudeComparisonSvg
-          block={block}
-          activeFocusIds={activeFocusIds}
-          sourceTitles={sourceTitles}
-          palette={palette}
-        />
-      );
-    case "gap_bridge":
-      return (
-        <GapBridgeSvg
-          block={block}
-          activeFocusIds={activeFocusIds}
-          sourceTitles={sourceTitles}
-          palette={palette}
-        />
-      );
-    case "waffle_share":
-      return (
-        <WaffleShareSvg
-          block={block}
-          activeFocusIds={activeFocusIds}
-          sourceTitles={sourceTitles}
-          palette={palette}
-        />
-      );
-    case "trend_trajectory":
-      return (
-        <TrendTrajectorySvg
-          block={block}
-          activeFocusIds={activeFocusIds}
-          sourceTitles={sourceTitles}
-          palette={palette}
-        />
-      );
-    case "comparative_matrix":
-      return (
-        <ComparativeMatrixSvg
-          block={block}
-          activeFocusIds={activeFocusIds}
-          sourceTitles={sourceTitles}
-          palette={palette}
-        />
-      );
-    case "tension_split":
-      return (
-        <TensionSplitSvg
-          block={block}
-          activeFocusIds={activeFocusIds}
-          sourceTitles={sourceTitles}
-          palette={palette}
-        />
-      );
-  }
 }
