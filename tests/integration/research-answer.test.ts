@@ -504,6 +504,47 @@ describe("createResearchApp: Encargo → Plan → Exa highlights → Síntesis +
       expect(String(job.error)).toContain("All configured models failed");
       const pageRes = await fetch(`${app.baseUrl}/r/${jobId}`);
       expect(pageRes.status).toBe(502);
+      const failHtml = await pageRes.text();
+      expect(failHtml).toContain("Investigation failed");
+      expect(failHtml).toContain("vc-desk-box");
+      expect(failHtml).toContain("Back to submission");
+    } finally {
+      await app.close();
+    }
+  });
+
+  it("renders minimal English Variant C Briefing Desk landing page at / without sample or example cards", async () => {
+    const app = await startTestApp({
+      tools: () => new ExaResearchTool({ apiKey: "test-exa" }),
+      model: () => new OpenRouterModel({ apiKey: "test-or" }),
+    });
+
+    try {
+      const res = await fetch(`${app.baseUrl}/`);
+      expect(res.status).toBe(200);
+      expect(res.headers.get("x-robots-tag")).toBe("noindex, nofollow");
+      const html = await res.text();
+
+      expect(html).toContain('<html lang="en">');
+      expect(html).toContain("Source Serif 4");
+      expect(html).toContain("IBM Plex Sans");
+      expect(html).toContain('<script src="/assets/client.js" defer></script>');
+
+      // Minimal Variant C Briefing Desk composer
+      expect(html).toContain("vc-topbar");
+      expect(html).toContain("GoodQuestion");
+      expect(html).toContain("vc-desk-box");
+      expect(html).toContain("<textarea");
+      expect(html).toContain('name="text"');
+      expect(html).toContain("Investigate question");
+
+      // Strictly omit sample briefing button, example cards, and Spanish copy
+      expect(html).not.toContain("Read sample briefing");
+      expect(html).not.toContain("Tu encargo");
+      expect(html).not.toContain("Investigar pregunta");
+      expect(html).not.toContain("Una pregunta");
+      expect(html).not.toContain("Las buenas preguntas");
+      expect(html).not.toContain("Fuentes consultadas ·");
     } finally {
       await app.close();
     }
@@ -523,6 +564,9 @@ describe("createResearchApp: Encargo → Plan → Exa highlights → Síntesis +
       });
       expect(emptyRes.status).toBe(400);
       expect(emptyRes.headers.get("x-robots-tag")).toBe("noindex, nofollow");
+      expect((await emptyRes.json()) as { error: string }).toEqual({
+        error: "Submission must be non-empty text under 10 MB.",
+      });
 
       const oversizedText = "a".repeat(10 * 1024 * 1024 + 64);
       const bigRes = await fetch(`${app.baseUrl}/api/submissions`, {
@@ -537,6 +581,9 @@ describe("createResearchApp: Encargo → Plan → Exa highlights → Síntesis +
         `${app.baseUrl}/api/submissions/${missingId}`,
       );
       expect(apiMissing.status).toBe(404);
+      expect((await apiMissing.json()) as { error: string }).toEqual({
+        error: "Investigation not found.",
+      });
       const storyMissing = await fetch(`${app.baseUrl}/r/${missingId}`);
       expect(storyMissing.status).toBe(404);
       const invalidRoute = await fetch(`${app.baseUrl}/r/nonexistent-id`);
