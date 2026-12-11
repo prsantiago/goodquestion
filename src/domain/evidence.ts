@@ -4,6 +4,10 @@ import { ResearchPlanSchema } from "./plan.js";
 
 export const CLIENT_SOURCE_URL = "client:submission" as const;
 
+export const PremiseVerdictSchema = z.enum(["confirmed", "refuted", "nuanced"]);
+
+export type PremiseVerdict = z.infer<typeof PremiseVerdictSchema>;
+
 export const EvidenceCategorySchema = z.enum([
   "measurement",
   "projection",
@@ -119,7 +123,7 @@ export const EvidenceBaseSchema = z.object({
   dimensionsCovered: z.array(z.string()),
   unresolvedGaps: z.array(z.string()),
   coverageSummary: z.object({
-    premiseVerdict: z.enum(["confirmed", "refuted", "nuanced"]),
+    premiseVerdict: PremiseVerdictSchema,
     verdictRationale: z.string(),
   }),
 });

@@ -1,150 +1,174 @@
 import { describe, it, expect } from "vitest";
 import { BuiltStoryArtifactSchema } from "../../src/domain/artifact.js";
+import { PremiseVerdictSchema } from "../../src/domain/evidence.js";
 import {
+  DimensionToneSchema,
+  NarrativeBeatSchema,
+  StoryBriefSchema,
   StoryboardSchema,
   VisualBlockSchema,
+  VisualToneSchema,
 } from "../../src/domain/storyboard.js";
 
 describe("Storyboard, VisualBlock & BuiltStoryArtifact domain schemas", () => {
-  it("valida un Storyboard con Narrative, Scene y los 4 tipos de VisualBlock", () => {
+  it("exports shared PremiseVerdictSchema and validates a clean-break Storyboard with magnitude_comparison and tension_split", () => {
+    expect(PremiseVerdictSchema.safeParse("nuanced").success).toBe(true);
+    expect(PremiseVerdictSchema.safeParse("invalid").success).toBe(false);
+    expect(VisualToneSchema.safeParse("primary").success).toBe(true);
+    expect(DimensionToneSchema.safeParse("caution").success).toBe(true);
+
     const validStoryboard = {
-      narrative: {
-        title: "Consumo eléctrico residencial en España",
-        subtitle: "Análisis de mediciones y proyecciones",
-        thesis:
-          "La demanda neta en red se modera por el autoconsumo doméstico.",
-        executiveTakeaway:
-          "El consumo medido en 2025 fue 42,5 kWh y se proyecta estabilidad.",
-        narrativeArc:
-          "De la medición agregada al contraste con el cliente y los desacuerdos futuros.",
-        targetAudience: "Comité técnico",
+      brief: {
+        headline:
+          "Residential power demand stabilizes as self-consumption grows",
+        dek: "Measured grid draw fell below expectations while rooftop solar shifted peak load.",
+        premiseVerdict: {
+          status: "nuanced",
+          statusLabel: "Premise qualified",
+          originalPremise:
+            "Residential electricity demand rises uniformly every year.",
+          adjustedLens:
+            "Gross usage is steady, but net grid draw is moderated by distributed solar.",
+        },
+        executiveSummary:
+          "Observed grid consumption averaged 42.5 kWh in 2025, while the submitted household recorded 18 kWh. Forecasters disagree on whether 2026 net demand drops further or holds flat.",
+        dimensionStrip: [
+          {
+            sceneId: "scene-1",
+            dimension: "Grid Demand",
+            badgeLabel: "2.4x gap",
+            tone: "primary",
+            summary: "National grid draw vs. client baseline",
+          },
+          {
+            sceneId: "scene-2",
+            dimension: "2026 Outlook",
+            badgeLabel: "Split forecast",
+            tone: "caution",
+            summary: "Regulator and operator diverge on trajectory",
+          },
+        ],
       },
       scenes: [
         {
           id: "scene-1",
-          title: "Magnitudes clave",
-          dimensionIds: ["consumo"],
-          claimIds: ["c1"],
-          paragraphs: [
-            {
-              text: "El consumo observado en 2025 alcanzó 42,5 kWh.",
-              claimIds: ["c1"],
-            },
-          ],
-          takeaway: "Dato observado con respaldo múltiple.",
-          visual: {
-            kind: "metric_grid",
-            title: "Indicadores principales",
-            metrics: [
-              {
-                label: "Consumo 2025",
-                value: "42.5",
-                unit: "kWh",
-                period: "2025",
-                figureKind: "measurement",
-                isSingleSource: false,
-                sourceUrl: "https://ree.es/consumo-2025",
-                sourceTitle: "Informe REE 2025",
-              },
-            ],
-          },
-        },
-        {
-          id: "scene-2",
-          title: "Comparativa con el cliente",
+          dimension: "Grid Demand",
+          title: "Observed grid consumption versus client baseline",
+          summary:
+            "Comparing verified national measurements against submitted household usage.",
           dimensionIds: ["consumo"],
           claimIds: ["c1", "c2"],
-          paragraphs: [
+          beats: [
             {
-              text: "El cliente reporta 18 kWh frente a 42,5 kWh de media.",
-              claimIds: ["c1", "c2"],
-            },
-          ],
-          takeaway: "El consumo propio del cliente es inferior a la media.",
-          visual: {
-            kind: "bar_comparison",
-            title: "Comparación de consumo",
-            unit: "kWh",
-            items: [
-              {
-                label: "Red nacional",
-                value: 42.5,
-                displayValue: "42,5 kWh",
-                figureKind: "measurement",
-                provenance: "external",
-                sourceUrl: "https://ree.es/consumo-2025",
-              },
-              {
-                label: "Cliente",
-                value: 18,
-                displayValue: "18 kWh",
-                figureKind: "measurement",
-                provenance: "client",
-                sourceUrl: "client:submission",
-              },
-            ],
-          },
-        },
-        {
-          id: "scene-3",
-          title: "Evolución temporal",
-          dimensionIds: ["consumo"],
-          claimIds: ["c1"],
-          paragraphs: [
-            {
-              text: "Se proyecta un descenso moderado hacia 2026.",
+              id: "beat-1-1",
+              lead: "National grid draw averaged 42.5 kWh in 2025.",
+              body: "Official operator records establish a baseline of 42.5 kWh across residential connections during 2025, setting the benchmark for evaluating individual household load.",
+              focusIds: ["national-2025"],
               claimIds: ["c1"],
             },
+            {
+              id: "beat-1-2",
+              lead: "Client-submitted usage sits at less than half the national figure.",
+              body: "The household baseline of 18 kWh highlights how on-site generation reduces net grid reliance relative to the broader residential average.",
+              focusIds: ["client-2025"],
+              claimIds: ["c2"],
+            },
           ],
-          takeaway: "Transición de medición histórica a proyección.",
           visual: {
-            kind: "timeline_evolution",
-            title: "Serie 2025-2026",
+            kind: "magnitude_comparison",
+            title: "Residential electricity consumption",
+            subtitle: "Measured 2025 baselines and 2026 planned forecast",
             unit: "kWh",
-            points: [
+            calloutBadge: "2.4x national vs. client",
+            footnote: "Measured values shown solid; projections shown hatched.",
+            items: [
               {
-                period: "2025",
+                id: "national-2025",
+                label: "National average",
+                group: "measured",
                 value: 42.5,
-                displayValue: "42,5 kWh",
+                displayValue: "42.5 kWh",
+                period: "2025",
                 figureKind: "measurement",
+                tone: "primary",
                 sourceUrl: "https://ree.es/consumo-2025",
               },
               {
-                period: "2026",
+                id: "client-2025",
+                label: "Client household",
+                group: "measured",
+                value: 18,
+                displayValue: "18 kWh",
+                period: "2025",
+                figureKind: "measurement",
+                tone: "contrast",
+                sourceUrl: "client:submission",
+                note: "Self-reported household figure",
+              },
+              {
+                id: "forecast-2026",
+                label: "Projected national",
+                group: "planned",
                 value: 40,
-                displayValue: "40,0 kWh",
+                displayValue: "40.0 kWh",
+                period: "2026",
                 figureKind: "projection",
+                tone: "neutral",
                 sourceUrl: "https://cnmc.es/proyeccion-2026",
               },
             ],
           },
         },
         {
-          id: "scene-4",
-          title: "Desacuerdo entre fuentes",
+          id: "scene-2",
+          dimension: "2026 Outlook",
+          title: "Competing views on 2026 net demand",
+          summary:
+            "Where the regulator and grid operator diverge on near-term consumption.",
           dimensionIds: ["consumo"],
           claimIds: ["c1"],
-          paragraphs: [
+          beats: [
             {
-              text: "Existen posturas divergentes sobre el ritmo de caída.",
+              id: "beat-2-1",
+              lead: "Forecasters split between gradual decline and flat load.",
+              body: "The regulator expects rooftop adoption to pull net demand down to 40.0 kWh, while the system operator models flat residential draw through 2026.",
+              focusIds: ["side-a", "side-b"],
               claimIds: ["c1"],
             },
           ],
-          takeaway: "La proyección depende del despliegue fotovoltaico.",
           visual: {
-            kind: "disagreement_split",
-            title: "Ritmo de descenso en 2026",
-            topic: "Impacto del autoconsumo",
-            positionA: {
-              stance: "Descenso gradual",
-              summary: "Estima una caída moderada del 5%.",
-              figureSummary: "40,0 kWh",
+            kind: "tension_split",
+            title: "2026 demand trajectory debate",
+            subtitle: "Two institutional readings of residential load",
+            axisLabel: "Demand direction",
+            synthesisNote:
+              "Outcome hinges on the pace of residential solar installations.",
+            sideA: {
+              id: "side-a",
+              stance: "Gradual decline",
+              tagline: "Self-consumption trims net grid draw",
+              summary:
+                "Models a 5.9% reduction to 40.0 kWh as distributed generation expands.",
+              anchorFigure: "40.0 kWh",
+              supportingPoints: [
+                "Accelerating rooftop adoption",
+                "Lower midday grid draw",
+              ],
+              quote: "Projected 2026 residential demand falls to 40.0 kWh.",
               sourceUrl: "https://cnmc.es/proyeccion-2026",
-              sourceTitle: "CNMC",
             },
-            positionB: {
-              stance: "Estabilidad",
-              summary: "Mantiene niveles similares a 2025.",
+            sideB: {
+              id: "side-b",
+              stance: "Stable demand",
+              tagline: "Electrification offsets solar savings",
+              summary:
+                "Maintains the 42.5 kWh baseline as heat pumps and EVs add load.",
+              anchorFigure: "42.5 kWh",
+              supportingPoints: [
+                "Growing residential electrification",
+                "Evening peak persistence",
+              ],
+              quote: "Observed 2025 consumption stood at 42.5 kWh.",
               sourceUrl: "https://ree.es/consumo-2025",
             },
           },
@@ -152,35 +176,51 @@ describe("Storyboard, VisualBlock & BuiltStoryArtifact domain schemas", () => {
       ],
     };
 
-    const parsed = StoryboardSchema.safeParse(validStoryboard);
-    expect(parsed.success).toBe(true);
+    expect(StoryBriefSchema.safeParse(validStoryboard.brief).success).toBe(
+      true,
+    );
+    expect(
+      NarrativeBeatSchema.safeParse(validStoryboard.scenes[0].beats[0]).success,
+    ).toBe(true);
+    expect(StoryboardSchema.safeParse(validStoryboard).success).toBe(true);
   });
 
-  it("rechaza un VisualBlock con kind desconocido o datos incompletos", () => {
-    const unknownKind = VisualBlockSchema.safeParse({
-      kind: "pie_chart",
-      title: "No permitido",
-    });
-    expect(unknownKind.success).toBe(false);
+  it("rejects legacy MVP visual kinds and incomplete blocks", () => {
+    for (const legacyKind of [
+      "metric_grid",
+      "bar_comparison",
+      "timeline_evolution",
+      "disagreement_split",
+      "pie_chart",
+    ]) {
+      expect(
+        VisualBlockSchema.safeParse({
+          kind: legacyKind,
+          title: "Legacy block",
+        }).success,
+      ).toBe(false);
+    }
 
-    const invalidBar = VisualBlockSchema.safeParse({
-      kind: "bar_comparison",
-      title: "Sin unidad",
-      unit: "",
-      items: [],
-    });
-    expect(invalidBar.success).toBe(false);
+    expect(
+      VisualBlockSchema.safeParse({
+        kind: "magnitude_comparison",
+        title: "Missing unit",
+        subtitle: "Sub",
+        unit: "",
+        items: [],
+      }).success,
+    ).toBe(false);
   });
 
-  it("valida BuiltStoryArtifactSchema como esquema puro de dominio", () => {
+  it("validates BuiltStoryArtifactSchema as a pure domain schema", () => {
     const parsed = BuiltStoryArtifactSchema.safeParse({
       storyId: "story-1",
-      title: "Historia Visual",
-      html: "<main>Contenido</main>",
+      title: "Visual Story",
+      html: "<main>Content</main>",
       stats: {
-        sceneCount: 4,
-        visualCount: 4,
-        citationCount: 6,
+        sceneCount: 2,
+        visualCount: 2,
+        citationCount: 4,
         builtAt: new Date("2026-11-14T10:00:00Z"),
       },
     });

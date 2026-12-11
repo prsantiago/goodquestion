@@ -13,6 +13,7 @@ import {
   ClaimSchema,
   DisagreementSchema,
   FigureSchema,
+  PremiseVerdictSchema,
 } from "../domain/evidence.js";
 import { hasClientEvidence } from "./source-verification.js";
 
@@ -64,7 +65,7 @@ export const SynthesisOutputSchema = z.object({
     contextualizedPoints: z.array(z.string()),
   }),
   unresolvedGaps: z.array(z.string()),
-  premiseVerdict: z.enum(["confirmed", "refuted", "nuanced"]),
+  premiseVerdict: PremiseVerdictSchema,
   verdictRationale: z.string(),
 });
 
@@ -170,10 +171,10 @@ export function buildStorytellingPrompt(
         .slice(0, 5)
         .map(
           (f) =>
-            `${f.metricName}=${f.value} ${f.unit ?? ""} (${f.timeframe ?? "s/f"}, ${f.kind}, singleSource=${f.isSingleSource}, url=${f.sourceUrl})`,
+            `${f.metricName}=${f.value} ${f.unit ?? ""} (${f.timeframe ?? "n/a"}, ${f.kind}, singleSource=${f.isSingleSource}, url=${f.sourceUrl})`,
         )
         .join("; ");
-      return `- [${c.id}] (${c.category}, singleSource=${c.isSingleSource}, urls=${c.supportingSourceUrls.join(",")}): ${c.statement}${figs ? ` | Cifras: ${figs}` : ""}`;
+      return `- [${c.id}] (${c.category}, singleSource=${c.isSingleSource}, urls=${c.supportingSourceUrls.join(",")}): ${c.statement}${figs ? ` | Figures: ${figs}` : ""}`;
     })
     .join("\n");
 
@@ -196,31 +197,39 @@ export function buildStorytellingPrompt(
     .join("\n");
 
   return [
-    "# STORYTELLING Y STORYBOARD POR ESCENAS",
-    "Transforma la evidencia verificada en una Narrativa (con title, thesis, executiveTakeaway y narrativeArc) y un Storyboard de Escenas en español orientados a la audiencia.",
-    "Cada Escena debe incluir dimensionIds válidos del plan, claimIds y párrafos que citen únicamente claimIds existentes en la evidencia.",
+    "# EDITORIAL STORYTELLING & SCROLLYTELLING STORYBOARD (ENGLISH)",
+    "Transform the verified evidence into an inverted-pyramid StoryBrief and multi-beat Scenes in crisp, analytical English.",
+    "STRICT PROSE & ANTI-REPETITION RULES:",
+    "- Write 100% clean editorial prose. NEVER leak internal tokens or metadata into any headline, summary, lead, or beat body (forbidden: '(c1, measurement, singleSource=true)', '[c1]', 'singleSource=true', 'isSingleSource', 'client:submission', 'claimIds').",
+    "- Do NOT repeat the same finding across executiveSummary, scene.summary, and beat.body. Keep executiveSummary to 2-3 tight sentences and each beat.body to 45-75 words advancing one distinct analytical point.",
+    "- Every dimensionStrip[].sceneId MUST match an exact scene.id in scenes.",
+    "- Every beat.focusIds entry MUST match an item.id (or sideA.id / sideB.id) in that scene's visual block.",
+    "- Every scene.claimIds and beat.claimIds entry MUST reference verified claim IDs from the evidence.",
+    "VISUAL BLOCK RULES (choose 'magnitude_comparison' or 'tension_split'):",
+    "- SINGLE-UNIT INTEGRITY: In 'magnitude_comparison', every item MUST share the exact same unit as visual.unit. Never mix percentages (%) with currency ($), headcount, or energy units on one scale.",
+    "- Distinguish 'measurement' (group='measured') from 'projection' (group='planned') accurately.",
+    "- Whenever Disagreements are present in the evidence, include at least one complete 'tension_split' scene with both sideA and sideB populated (stance, tagline, summary, supportingPoints, quote, sourceUrl).",
     clientAvailable
-      ? "Cada Escena debe elegir un bloque 'visual' (metric_grid, bar_comparison, timeline_evolution, disagreement_split) con sourceUrl reales de las fuentes o 'client:submission' si es dato del cliente."
-      : "Cada Escena debe elegir un bloque 'visual' (metric_grid, bar_comparison, timeline_evolution, disagreement_split) usando ÚNICAMENTE las URLs exactas listadas en 'Fuentes válidas' (NUNCA uses 'client:submission').",
-    "Distingue siempre 'measurement' vs 'projection', marca isSingleSource y conserva unidades explícitas.",
+      ? `- Use ONLY exact URLs listed in Valid Sources, or '${CLIENT_SOURCE_URL}' strictly for client-submitted data.`
+      : `- Use ONLY exact URLs listed in Valid Sources (NEVER use '${CLIENT_SOURCE_URL}').`,
     "",
-    `Título sugerido: ${evidence.title}`,
-    `Pregunta central: ${evidence.plan.coreQuestion}`,
+    `Suggested title: ${evidence.title}`,
+    `Core question: ${evidence.plan.coreQuestion}`,
     submission?.targetAudience
-      ? `Audiencia objetivo: ${submission.targetAudience}`
+      ? `Target audience: ${submission.targetAudience}`
       : "",
-    `Veredicto de premisa (${evidence.coverageSummary.premiseVerdict}): ${evidence.coverageSummary.verdictRationale}`,
+    `Premise verdict (${evidence.coverageSummary.premiseVerdict}): ${evidence.coverageSummary.verdictRationale}`,
     "",
-    `Dimensiones válidas:\n${dimensionsBlock}`,
+    `Valid dimensions:\n${dimensionsBlock}`,
     "",
-    `Afirmaciones verificadas:\n${claimsBlock || "Ninguna"}`,
-    disagreementsBlock ? `\nDesacuerdos:\n${disagreementsBlock}` : "",
-    `\nFuentes válidas:\n${sourcesBlock || "Ninguna"}`,
+    `Verified claims:\n${claimsBlock || "None"}`,
+    disagreementsBlock ? `\nDisagreements:\n${disagreementsBlock}` : "",
+    `\nValid sources:\n${sourcesBlock || "None"}`,
     clientAvailable
-      ? `\nFuente válida para datos propios del cliente: ${CLIENT_SOURCE_URL}`
+      ? `\nValid source URL for client-submitted data: ${CLIENT_SOURCE_URL}`
       : "",
     repairInstructions?.length
-      ? `\n# INSTRUCCIONES DE REPARACIÓN (STORY REVIEW)\nCorrige obligatoriamente los siguientes defectos detectados en la revisión previa:\n${repairInstructions
+      ? `\n# REPAIR INSTRUCTIONS (STORY REVIEW)\nFix every defect identified in the prior review:\n${repairInstructions
           .slice(0, 15)
           .map((item) => `- ${item.slice(0, 500)}`)
           .join("\n")}`

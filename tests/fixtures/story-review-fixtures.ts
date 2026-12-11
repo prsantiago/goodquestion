@@ -1,39 +1,39 @@
 import type { Submission } from "../../src/domain/brief.js";
 import type { EvidenceBase } from "../../src/domain/evidence.js";
-import type { Storyboard } from "../../src/domain/storyboard.js";
+import type { StoryBrief, Storyboard } from "../../src/domain/storyboard.js";
 
 export const reviewBriefText = [
-  "¿Cómo evoluciona el consumo eléctrico residencial en España?",
-  "Audiencia: comité técnico",
-  "Cliente: consumo propio 18 kWh.",
+  "How is residential electricity consumption evolving?",
+  "Audience: technical committee",
+  "Client: own household usage 18 kWh.",
 ].join("\n");
 
 export const reviewBrief: Submission = {
   id: "sub-review-1",
   rawText: reviewBriefText,
-  primaryQuestion: "¿Cómo evoluciona el consumo eléctrico residencial?",
+  primaryQuestion: "How is residential electricity consumption evolving?",
   backgroundContext: "",
-  targetAudience: "comité técnico",
+  targetAudience: "technical committee",
   clientEvidence: [
-    { id: "ce-1", format: "key_values", rawSnippet: "Consumo propio: 18 kWh" },
+    { id: "ce-1", format: "key_values", rawSnippet: "Own usage: 18 kWh" },
   ],
   detectedPremises: [],
   createdAt: new Date("2026-11-26T10:00:00Z"),
 };
 
 export const reviewPlanPayload = {
-  coreQuestion: "¿Cómo evoluciona el consumo eléctrico residencial?",
+  coreQuestion: "How is residential electricity consumption evolving?",
   premiseAnalysis: {
-    statement: "El consumo sube siempre.",
+    statement: "Residential electricity demand always rises.",
     isQuestionable: true,
-    counterHypothesis: "El autoconsumo modera la demanda.",
+    counterHypothesis: "Self-consumption moderates net grid demand.",
   },
   dimensions: [
     {
       id: "consumo",
-      name: "Consumo residencial",
-      description: "Medición y proyección",
-      keyQuestions: ["¿Cuál fue el consumo en 2025?"],
+      name: "Residential consumption",
+      description: "Measured draw and near-term outlook",
+      keyQuestions: ["What was observed consumption in 2025?"],
       premisePitfalls: [],
     },
   ],
@@ -41,31 +41,31 @@ export const reviewPlanPayload = {
     {
       id: "s1",
       dimensionId: "consumo",
-      query: "consumo residencial españa 2025",
+      query: "residential electricity consumption 2025",
       intent: "official_statistics" as const,
-      rationale: "Datos oficiales",
+      rationale: "Official operator statistics",
     },
   ],
 };
 
 export const reviewSynthesisPayload = {
-  title: "Consumo eléctrico residencial",
+  title: "Residential Electricity Consumption",
   claims: [
     {
       id: "c1",
       dimensionId: "consumo",
-      statement: "El consumo observado fue 42,5 kWh en 2025.",
+      statement: "Observed national consumption was 42.5 kWh in 2025.",
       supportingSourceUrls: ["https://ree.es/consumo-2025"],
       citations: [
         {
           sourceUrl: "https://ree.es/consumo-2025",
-          quote: "El consumo observado en 2025 fue 42,5 kWh.",
+          quote: "Observed consumption in 2025 was 42.5 kWh.",
         },
       ],
       figures: [
         {
           id: "f1",
-          metricName: "Consumo 2025",
+          metricName: "2025 Consumption",
           value: 42.5,
           unit: "kWh",
           timeframe: "2025",
@@ -80,10 +80,10 @@ export const reviewSynthesisPayload = {
     {
       id: "c2",
       dimensionId: "consumo",
-      statement: "El cliente aporta 18 kWh propios.",
+      statement: "The client submitted 18 kWh of household usage.",
       supportingSourceUrls: ["client:submission"],
       citations: [
-        { sourceUrl: "client:submission", quote: "Consumo propio: 18 kWh" },
+        { sourceUrl: "client:submission", quote: "Own usage: 18 kWh" },
       ],
       figures: [],
       category: "client_data" as const,
@@ -93,21 +93,21 @@ export const reviewSynthesisPayload = {
   disagreements: [],
   answer: [
     {
-      text: "El consumo observado fue 42,5 kWh frente a 18 kWh del cliente.",
+      text: "Observed consumption was 42.5 kWh compared with 18 kWh from the client.",
       claimIds: ["c1", "c2"],
     },
   ],
   clientEvidenceEvaluation: {
     confirmedPoints: [],
-    contextualizedPoints: ["18 kWh es dato propio del cliente."],
+    contextualizedPoints: ["18 kWh is client-submitted household data."],
   },
   unresolvedGaps: [],
   premiseVerdict: "nuanced" as const,
-  verdictRationale: "El autoconsumo modera la demanda.",
+  verdictRationale: "Self-consumption moderates net grid demand.",
 };
 
 export const reviewEvidence: EvidenceBase = {
-  title: "Consumo eléctrico residencial",
+  title: "Residential Electricity Consumption",
   plan: {
     briefId: "sub-review-1",
     ...reviewPlanPayload,
@@ -116,19 +116,19 @@ export const reviewEvidence: EvidenceBase = {
   sources: [
     {
       url: "https://ree.es/consumo-2025",
-      title: "Informe REE 2025",
+      title: "REE Report 2025",
       domain: "ree.es",
       accessedAt: new Date("2026-11-26T10:01:00Z"),
       isPrimarySource: true,
-      highlights: ["El consumo observado en 2025 fue 42,5 kWh."],
+      highlights: ["Observed consumption in 2025 was 42.5 kWh."],
     },
     {
       url: "https://cnmc.es/proyeccion-2026",
-      title: "CNMC Proyección 2026",
+      title: "CNMC 2026 Projection",
       domain: "cnmc.es",
       accessedAt: new Date("2026-11-26T10:01:00Z"),
       isPrimarySource: true,
-      highlights: ["La proyección para 2026 estima 40,0 kWh."],
+      highlights: ["The 2026 projection estimates 40.0 kWh."],
     },
   ],
   claims: [
@@ -156,20 +156,20 @@ export const reviewEvidence: EvidenceBase = {
   disagreements: [
     {
       id: "d1",
-      topic: "Trayectoria de demanda en 2026",
-      explanation: "REE y CNMC discrepan sobre el ritmo de ajuste.",
+      topic: "2026 demand trajectory",
+      explanation: "REE and CNMC disagree on the pace of adjustment.",
       claimIds: ["c1"],
       positionA: {
-        claim: "Descenso hacia 40,0 kWh en 2026.",
+        claim: "Decline toward 40.0 kWh in 2026.",
         sourceName: "CNMC",
         sourceUrl: "https://cnmc.es/proyeccion-2026",
       },
       positionB: {
-        claim: "Estabilidad en 42,5 kWh.",
+        claim: "Stability around 42.5 kWh.",
         sourceName: "REE",
         sourceUrl: "https://ree.es/consumo-2025",
       },
-      synthesisNotes: "Depende del ritmo de autoconsumo.",
+      synthesisNotes: "Depends on rooftop solar adoption.",
     },
   ],
   answer: reviewSynthesisPayload.answer,
@@ -179,53 +179,89 @@ export const reviewEvidence: EvidenceBase = {
   unresolvedGaps: [],
   coverageSummary: {
     premiseVerdict: "nuanced",
-    verdictRationale: "El autoconsumo modera la demanda.",
+    verdictRationale: "Self-consumption moderates net grid demand.",
   },
 };
 
-export const baseReviewNarrative = {
-  title: "Consumo eléctrico residencial",
-  thesis: "El autoconsumo modera la demanda.",
-  executiveTakeaway: "42,5 kWh frente a 18 kWh del cliente.",
-  narrativeArc: "De la medición al contraste con el cliente y desacuerdos.",
-  targetAudience: "comité técnico",
+export const baseReviewBrief: StoryBrief = {
+  headline: "Self-consumption moderates residential grid demand",
+  dek: "National usage averaged 42.5 kWh in 2025 while submitted household load stayed at 18 kWh.",
+  premiseVerdict: {
+    status: "nuanced",
+    statusLabel: "Premise qualified",
+    originalPremise: "Residential electricity demand always rises.",
+    adjustedLens:
+      "Distributed solar trims net grid draw even as electrification expands.",
+  },
+  executiveSummary:
+    "Observed residential demand stood at 42.5 kWh in 2025 compared with 18 kWh in client data. Regulators and grid operators remain split on whether 2026 demand declines or holds steady.",
+  dimensionStrip: [
+    {
+      sceneId: "scene-1",
+      dimension: "Grid Demand",
+      badgeLabel: "2.4x gap",
+      tone: "primary",
+      summary: "National average vs. client baseline",
+    },
+    {
+      sceneId: "scene-2",
+      dimension: "2026 Outlook",
+      badgeLabel: "Split view",
+      tone: "caution",
+      summary: "Divergent institutional forecasts",
+    },
+  ],
 };
 
 export function makeValidReviewStoryboard(): Storyboard {
   return {
-    narrative: { ...baseReviewNarrative },
+    brief: structuredClone(baseReviewBrief),
     scenes: [
       {
         id: "scene-1",
-        title: "Comparativa con cliente",
+        dimension: "Grid Demand",
+        title: "National baseline versus client consumption",
+        summary:
+          "Comparing verified 2025 operator data with submitted household usage.",
         dimensionIds: ["consumo"],
         claimIds: ["c1", "c2"],
-        paragraphs: [
+        beats: [
           {
-            text: "La media fue 42,5 kWh frente a 18 kWh del cliente.",
+            id: "beat-1-1",
+            lead: "National average demand reached 42.5 kWh in 2025.",
+            body: "Operator measurements place national residential consumption at 42.5 kWh, more than double the 18 kWh baseline submitted by the client.",
+            focusIds: ["ree-2025", "client-2025"],
             claimIds: ["c1", "c2"],
           },
         ],
-        takeaway: "El cliente consume menos de la mitad.",
         visual: {
-          kind: "bar_comparison",
-          title: "Media vs cliente",
+          kind: "magnitude_comparison",
+          title: "National average vs. client baseline",
+          subtitle: "Observed 2025 residential electricity usage",
           unit: "kWh",
+          calloutBadge: "2.4x national vs. client",
+          footnote: "Measured values shown solid.",
           items: [
             {
-              label: "Media REE",
+              id: "ree-2025",
+              label: "REE national average",
+              group: "measured",
               value: 42.5,
-              displayValue: "42,5 kWh",
+              displayValue: "42.5 kWh",
+              period: "2025",
               figureKind: "measurement",
-              provenance: "external",
+              tone: "primary",
               sourceUrl: "https://ree.es/consumo-2025",
             },
             {
-              label: "Cliente",
+              id: "client-2025",
+              label: "Client household",
+              group: "measured",
               value: 18,
               displayValue: "18 kWh",
+              period: "2025",
               figureKind: "measurement",
-              provenance: "client",
+              tone: "contrast",
               sourceUrl: "client:submission",
             },
           ],
@@ -233,25 +269,46 @@ export function makeValidReviewStoryboard(): Storyboard {
       },
       {
         id: "scene-2",
-        title: "Desacuerdo 2026",
+        dimension: "2026 Outlook",
+        title: "Divergent forecasts for 2026 demand",
+        summary:
+          "Regulator and operator hold contrasting views on next year's load.",
         dimensionIds: ["consumo"],
         claimIds: ["c1"],
-        paragraphs: [
-          { text: "CNMC y REE discrepan sobre 2026.", claimIds: ["c1"] },
+        beats: [
+          {
+            id: "beat-2-1",
+            lead: "Two credible institutions disagree on 2026 direction.",
+            body: "CNMC models a decline toward 40.0 kWh as rooftop adoption rises, whereas REE projects stability around 42.5 kWh.",
+            focusIds: ["side-a", "side-b"],
+            claimIds: ["c1"],
+          },
         ],
-        takeaway: "Persisten dos escenarios.",
         visual: {
-          kind: "disagreement_split",
-          title: "Escenarios 2026",
-          topic: "Trayectoria de demanda en 2026",
-          positionA: {
-            stance: "Descenso",
-            summary: "Estima 40,0 kWh.",
+          kind: "tension_split",
+          title: "2026 demand scenarios",
+          subtitle: "Regulator vs. system operator outlooks",
+          axisLabel: "Demand trajectory",
+          synthesisNote: "Outcome depends on rooftop solar deployment speed.",
+          sideA: {
+            id: "side-a",
+            stance: "Gradual decline",
+            tagline: "Solar self-consumption trims net demand",
+            summary: "Projects residential load dropping to 40.0 kWh in 2026.",
+            anchorFigure: "40.0 kWh",
+            supportingPoints: ["Faster rooftop solar rollout"],
+            quote: "The 2026 projection estimates 40.0 kWh.",
             sourceUrl: "https://cnmc.es/proyeccion-2026",
           },
-          positionB: {
-            stance: "Estabilidad",
-            summary: "Mantiene 42,5 kWh.",
+          sideB: {
+            id: "side-b",
+            stance: "Flat demand",
+            tagline: "Electrification offsets efficiency gains",
+            summary:
+              "Maintains the 42.5 kWh residential baseline through 2026.",
+            anchorFigure: "42.5 kWh",
+            supportingPoints: ["Steady baseline consumption"],
+            quote: "Observed consumption in 2025 was 42.5 kWh.",
             sourceUrl: "https://ree.es/consumo-2025",
           },
         },

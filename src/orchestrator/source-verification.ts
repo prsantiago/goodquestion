@@ -63,10 +63,8 @@ export function hasClientEvidence(
   if ((submission?.clientEvidence.length ?? 0) > 0) return true;
   if ((evidence?.clientEvidence.length ?? 0) > 0) return true;
   if (
-    evidence?.claims.some(
-      (c) =>
-        c.isClientProvided ||
-        c.supportingSourceUrls.includes(CLIENT_SOURCE_URL),
+    evidence?.claims.some((c) =>
+      c.supportingSourceUrls.includes(CLIENT_SOURCE_URL),
     )
   ) {
     return true;
@@ -241,8 +239,7 @@ export function verifySources(
     const sourceIndependence =
       extDomains.size >= 2 ? "independent_origins" : "single_origin";
     const isClientProvided =
-      claim.category === "client_data" ||
-      allUrls.every((u) => u === CLIENT_SOURCE_URL);
+      allUrls.length > 0 && allUrls.every((u) => u === CLIENT_SOURCE_URL);
 
     const figures: Figure[] = claim.figures.map((fig) => ({
       ...fig,

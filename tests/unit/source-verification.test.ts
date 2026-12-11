@@ -254,6 +254,45 @@ describe("Verificación de Fuentes (SourceVerification) determinista", () => {
     expect(result.verification.verified).toBe(true);
   });
 
+  it("deriva isClientProvided exclusivamente desde sourceUrl === client:submission y nunca desde category=client_data en fuentes externas", () => {
+    const result = verifySources(
+      {
+        title: "Procedencia determinista",
+        claims: [
+          {
+            id: "c1",
+            dimensionId: "generacion",
+            statement: "Dato externo etiquetado erróneamente como client_data.",
+            supportingSourceUrls: ["https://ree.es/informe-2024"],
+            citations: [
+              {
+                sourceUrl: "https://ree.es/informe-2024",
+                quote: "56,8 % en 2024",
+              },
+            ],
+            figures: [],
+            category: "client_data",
+            confidence: "high",
+          },
+        ],
+        disagreements: [],
+        answer: [{ text: "Resumen.", claimIds: ["c1"] }],
+        clientEvidenceEvaluation: {
+          confirmedPoints: [],
+          contextualizedPoints: [],
+        },
+        unresolvedGaps: [],
+        premiseVerdict: "confirmed",
+        verdictRationale: "Fuente externa verificada.",
+      },
+      consultedSources,
+      dimensions,
+      submissionWithoutClientData,
+    );
+
+    expect(result.claims[0].isClientProvided).toBe(false);
+  });
+
   it("permite únicamente normalización canónica segura y rechaza rutas inventadas o typos de host", () => {
     const allowed = [
       "https://midus.wisc.edu/wp-content/uploads/2024/04/1989.pdf",

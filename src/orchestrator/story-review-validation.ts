@@ -9,6 +9,7 @@ import {
 } from "./source-verification.js";
 import {
   buildGroundingContext,
+  detectMixedVisualUnits,
   normalizeStoryboardGrounding,
   sanitizeStoryboardSafely,
 } from "./storyboard-grounding.js";
@@ -21,21 +22,32 @@ export interface DeterministicValidationResult {
   repairInstructions: string[];
 }
 
+const LEAKED_METADATA_PATTERNS: RegExp[] = [
+  /\b(?:isSingleSource|singleSource|sourceIndependence|isClientProvided|figureKind|claimIds?)\s*=/i,
+  /\bclient:submission\b/i,
+  /\(\s*c\d+\s*(?:,|\))/i,
+  /\[\s*c\d+(?:\s*,\s*c\d+)*\s*\]/i,
+];
+
+function hasLeakedInternalMetadata(text: string): boolean {
+  return LEAKED_METADATA_PATTERNS.some((pattern) => pattern.test(text));
+}
+
 function validateVisualBlock(
   sceneId: string,
   visual: VisualBlock | undefined,
   validSourceUrls: Set<string>,
   issues: StoryReviewIssue[],
-): { hasClient: boolean; hasDisagreement: boolean } {
+): { hasClient: boolean; hasTensionSplit: boolean } {
   let hasClient = false;
-  let hasDisagreement = false;
+  let hasTensionSplit = false;
   if (!visual) {
     issues.push({
       sceneId,
       code: "missing_visual_block",
-      message: `La escena ${sceneId} no tiene bloque visual.`,
+      message: `Scene ${sceneId} has no visual block.`,
     });
-    return { hasClient, hasDisagreement };
+    return { hasClient, hasTensionSplit };
   }
 
   const checkUrl = (rawUrl: string) => {
@@ -44,7 +56,7 @@ function validateVisualBlock(
       issues.push({
         sceneId,
         code: "unknown_source_url",
-        message: `El bloque ${visual.kind} de ${sceneId} referencia una sourceUrl no válida: ${rawUrl}.`,
+        message: `Visual block ${visual.kind} in ${sceneId} references an unknown sourceUrl: ${rawUrl}.`,
       });
     } else if (resolved === CLIENT_SOURCE_URL) {
       hasClient = true;
@@ -52,81 +64,58 @@ function validateVisualBlock(
   };
 
   switch (visual.kind) {
-    case "metric_grid":
-      if (visual.metrics.length === 0) {
-        issues.push({
-          sceneId,
-          code: "empty_visual_items",
-          message: `El bloque metric_grid de ${sceneId} no tiene métricas.`,
-        });
-      }
-      for (const m of visual.metrics) {
-        if (!m.unit.trim()) {
-          issues.push({
-            sceneId,
-            code: "missing_unit",
-            message: `Una métrica de ${sceneId} ("${m.label}") carece de unidad definida.`,
-          });
-        }
-        checkUrl(m.sourceUrl);
-      }
-      break;
-    case "bar_comparison":
+    case "magnitude_comparison":
       if (visual.items.length === 0) {
         issues.push({
           sceneId,
           code: "empty_visual_items",
-          message: `El bloque bar_comparison de ${sceneId} no tiene elementos.`,
+          message: `Visual block magnitude_comparison in ${sceneId} has no items.`,
         });
       }
       if (!visual.unit.trim()) {
         issues.push({
           sceneId,
           code: "missing_unit",
-          message: `El bloque bar_comparison de ${sceneId} carece de unidad definida.`,
+          message: `Visual block magnitude_comparison in ${sceneId} is missing an explicit unit.`,
+        });
+      } else if (
+        detectMixedVisualUnits(
+          visual.unit,
+          visual.items.map((item) => item.displayValue),
+        )
+      ) {
+        issues.push({
+          sceneId,
+          code: "mixed_visual_units",
+          message: `Visual block magnitude_comparison in ${sceneId} mixes incompatible units on one scale (declared unit: "${visual.unit}").`,
         });
       }
       for (const item of visual.items) {
-        if (item.provenance === "client") hasClient = true;
         checkUrl(item.sourceUrl);
       }
       break;
-    case "timeline_evolution":
-      if (visual.points.length === 0) {
-        issues.push({
-          sceneId,
-          code: "empty_visual_items",
-          message: `El bloque timeline_evolution de ${sceneId} no tiene puntos temporales.`,
-        });
-      }
-      if (!visual.unit.trim()) {
-        issues.push({
-          sceneId,
-          code: "missing_unit",
-          message: `El bloque timeline_evolution de ${sceneId} carece de unidad definida.`,
-        });
-      }
-      for (const pt of visual.points) {
-        checkUrl(pt.sourceUrl);
-      }
-      break;
-    case "disagreement_split": {
-      hasDisagreement = true;
-      const a = visual.positionA;
-      const b = visual.positionB;
+    case "tension_split": {
+      hasTensionSplit = true;
+      const a = visual.sideA;
+      const b = visual.sideB;
       const incomplete =
-        !visual.topic.trim() ||
+        !visual.axisLabel.trim() ||
+        !visual.synthesisNote.trim() ||
         !a.stance.trim() ||
+        !a.tagline.trim() ||
         !a.summary.trim() ||
+        !a.quote.trim() ||
         !a.sourceUrl.trim() ||
         !b.stance.trim() ||
+        !b.tagline.trim() ||
         !b.summary.trim() ||
+        !b.quote.trim() ||
         !b.sourceUrl.trim();
       if (incomplete) {
         issues.push({
           sceneId,
-          code: "incomplete_disagreement_split",
-          message: `El bloque disagreement_split de ${sceneId} debe tener ambas posiciones completas (postura, resumen y fuente).`,
+          code: "incomplete_tension_split",
+          message: `Visual block tension_split in ${sceneId} must populate both sides (stance, tagline, summary, quote, sourceUrl) plus axisLabel and synthesisNote.`,
         });
       }
       checkUrl(a.sourceUrl);
@@ -135,7 +124,7 @@ function validateVisualBlock(
     }
   }
 
-  return { hasClient, hasDisagreement };
+  return { hasClient, hasTensionSplit };
 }
 
 export function validateStoryboardDeterministically(
@@ -148,7 +137,32 @@ export function validateStoryboardDeterministically(
 
   const issues: StoryReviewIssue[] = [];
   let hasClientInStoryboard = false;
-  let hasDisagreementInStoryboard = false;
+  let hasTensionSplitInStoryboard = false;
+
+  const sceneIds = new Set(storyboard.scenes.map((s) => s.id));
+  for (const item of storyboard.brief.dimensionStrip) {
+    if (!sceneIds.has(item.sceneId)) {
+      issues.push({
+        code: "invalid_dimension_strip_link",
+        message: `Brief dimensionStrip references a nonexistent sceneId: ${item.sceneId}.`,
+      });
+    }
+  }
+
+  const briefTexts = [
+    storyboard.brief.headline,
+    storyboard.brief.dek,
+    storyboard.brief.executiveSummary,
+    storyboard.brief.premiseVerdict.statusLabel,
+    storyboard.brief.premiseVerdict.adjustedLens,
+  ];
+  if (briefTexts.some(hasLeakedInternalMetadata)) {
+    issues.push({
+      code: "leaked_internal_metadata",
+      message:
+        "StoryBrief prose leaks internal grounding metadata (such as claim IDs, singleSource flags, or client:submission).",
+    });
+  }
 
   for (const scene of storyboard.scenes) {
     for (const dimId of scene.dimensionIds) {
@@ -156,7 +170,7 @@ export function validateStoryboardDeterministically(
         issues.push({
           sceneId: scene.id,
           code: "unknown_dimension_id",
-          message: `La escena ${scene.id} referencia una dimensionId inexistente: ${dimId}.`,
+          message: `Scene ${scene.id} references an unknown dimensionId: ${dimId}.`,
         });
       }
     }
@@ -167,21 +181,34 @@ export function validateStoryboardDeterministically(
         issues.push({
           sceneId: scene.id,
           code: "unknown_claim_id",
-          message: `La escena ${scene.id} referencia un claimId inexistente: ${id}.`,
+          message: `Scene ${scene.id} references an unknown claimId: ${id}.`,
         });
       } else if (clientClaimIds.has(canonical)) {
         hasClientInStoryboard = true;
       }
     }
 
-    for (const para of scene.paragraphs) {
-      for (const id of para.claimIds) {
+    const sceneProse = [
+      scene.title,
+      scene.summary,
+      ...scene.beats.flatMap((b) => [b.lead, b.body]),
+    ];
+    if (sceneProse.some(hasLeakedInternalMetadata)) {
+      issues.push({
+        sceneId: scene.id,
+        code: "leaked_internal_metadata",
+        message: `Scene ${scene.id} leaks internal grounding metadata in reader-facing prose.`,
+      });
+    }
+
+    for (const beat of scene.beats) {
+      for (const id of beat.claimIds) {
         const canonical = claimIdMap.get(normalizeClaimKey(id));
         if (!canonical) {
           issues.push({
             sceneId: scene.id,
             code: "unknown_claim_id",
-            message: `Un párrafo de ${scene.id} referencia un claimId inexistente: ${id}.`,
+            message: `Beat ${beat.id} in ${scene.id} references an unknown claimId: ${id}.`,
           });
         } else if (clientClaimIds.has(canonical)) {
           hasClientInStoryboard = true;
@@ -196,22 +223,22 @@ export function validateStoryboardDeterministically(
       issues,
     );
     if (visualCheck.hasClient) hasClientInStoryboard = true;
-    if (visualCheck.hasDisagreement) hasDisagreementInStoryboard = true;
+    if (visualCheck.hasTensionSplit) hasTensionSplitInStoryboard = true;
   }
 
   if (hasClientEvidence(submission, evidence) && !hasClientInStoryboard) {
     issues.push({
       code: "missing_client_evidence",
       message:
-        "La Evidencia del Cliente está presente en la Evidencia pero no aparece representada en ninguna Escena.",
+        "ClientEvidence is present in EvidenceBase but not represented in any Scene.",
     });
   }
 
-  if (evidence.disagreements.length > 0 && !hasDisagreementInStoryboard) {
+  if (evidence.disagreements.length > 0 && !hasTensionSplitInStoryboard) {
     issues.push({
-      code: "missing_disagreement",
+      code: "incomplete_tension_split",
       message:
-        "Existen Desacuerdos en la Evidencia que no están representados en un bloque disagreement_split.",
+        "Disagreements exist in EvidenceBase but are not represented in a tension_split visual block.",
     });
   }
 

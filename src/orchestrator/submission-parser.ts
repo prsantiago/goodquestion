@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import type { ClientEvidence, Submission } from "../domain/brief.js";
 
 const METADATA_LINE_RE =
-  /^(?:Audiencia|[ÁA]mbito|Per[ií]odo|Temporal|Cliente|Datos propios[^:]*):\s*/i;
+  /^(?:Audience|Audiencia|Scope|[ÁA]mbito|Period|Timeframe|Per[ií]odo|Temporal|Client(?:\s+data)?|Cliente|Datos propios[^:]*):\s*/i;
 const NUMERIC_CELL_RE = /^[€$£+-]?\d[\d.,\s/%A-Za-z-]*$/;
 const MARKDOWN_SEP_CELL_RE = /^:?-{2,}:?$/;
 
@@ -195,9 +195,12 @@ export function parseSubmission(rawText: string): Submission {
 
   const primaryQuestion =
     lines.find((l) => l.endsWith("?")) ?? lines[0] ?? trimmed;
-  const targetAudience = extractField(lines, /^Audiencia:\s*/i);
-  const geographicScope = extractField(lines, /^[ÁA]mbito:\s*/i);
-  const temporalScope = extractField(lines, /^(?:Per[ií]odo|Temporal):\s*/i);
+  const targetAudience = extractField(lines, /^(?:Audience|Audiencia):\s*/i);
+  const geographicScope = extractField(lines, /^(?:Scope|[ÁA]mbito):\s*/i);
+  const temporalScope = extractField(
+    lines,
+    /^(?:Period|Timeframe|Per[ií]odo|Temporal):\s*/i,
+  );
 
   const consumed = new Set<number>();
   const clientEvidence: ClientEvidence[] = [
@@ -206,7 +209,7 @@ export function parseSubmission(rawText: string): Submission {
   ];
 
   const clientLines = lines.filter((l) =>
-    /^(?:Cliente|Datos propios[^:]*):\s*/i.test(l),
+    /^(?:Client(?:\s+data)?|Cliente|Datos propios[^:]*):\s*/i.test(l),
   );
   clientLines.forEach((line, idx) => {
     clientEvidence.push({

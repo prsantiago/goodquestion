@@ -1,105 +1,130 @@
 import { z } from "zod";
-import { AnswerParagraphSchema, FigureKindSchema } from "./evidence.js";
+import { FigureKindSchema, PremiseVerdictSchema } from "./evidence.js";
 
-export const MetricGridItemSchema = z.object({
-  label: z.string().min(1),
-  value: z.string().min(1),
-  unit: z.string().min(1),
-  period: z.string().min(1),
-  figureKind: FigureKindSchema,
-  isSingleSource: z.boolean(),
-  sourceUrl: z.string().min(1),
-  sourceTitle: z.string().optional(),
-});
+export const VisualToneSchema = z.enum(["primary", "contrast", "neutral"]);
+export type VisualTone = z.infer<typeof VisualToneSchema>;
 
-export const BarComparisonItemSchema = z.object({
-  label: z.string().min(1),
-  value: z.number().finite(),
-  displayValue: z.string().min(1),
-  figureKind: FigureKindSchema,
-  provenance: z.enum(["external", "client"]),
-  sourceUrl: z.string().min(1),
-});
+export const DimensionToneSchema = z.enum([
+  "primary",
+  "contrast",
+  "mixed",
+  "caution",
+]);
+export type DimensionTone = z.infer<typeof DimensionToneSchema>;
 
-export const TimelinePointSchema = z.object({
-  period: z.string().min(1),
-  value: z.number().finite(),
-  displayValue: z.string().min(1),
-  figureKind: FigureKindSchema,
-  sourceUrl: z.string().min(1),
-});
-
-export const DisagreementPositionSchema = z.object({
-  stance: z.string().min(1),
+export const DimensionStripItemSchema = z.object({
+  sceneId: z.string().min(1),
+  dimension: z.string().min(1),
+  badgeLabel: z.string().min(1),
+  tone: DimensionToneSchema,
   summary: z.string().min(1),
-  figureSummary: z.string().optional(),
-  sourceUrl: z.string().min(1),
-  sourceTitle: z.string().optional(),
 });
+export type DimensionStripItem = z.infer<typeof DimensionStripItemSchema>;
+
+export const StoryBriefSchema = z.object({
+  headline: z.string().min(1),
+  dek: z.string().min(1),
+  premiseVerdict: z.object({
+    status: PremiseVerdictSchema,
+    statusLabel: z.string().min(1),
+    originalPremise: z.string().min(1),
+    adjustedLens: z.string().min(1),
+  }),
+  executiveSummary: z.string().min(1),
+  dimensionStrip: z.array(DimensionStripItemSchema).min(1),
+});
+export type StoryBrief = z.infer<typeof StoryBriefSchema>;
+
+export const NarrativeBeatSchema = z.object({
+  id: z.string().min(1),
+  lead: z.string().min(1),
+  body: z.string().min(1),
+  focusIds: z.array(z.string()),
+  claimIds: z.array(z.string().min(1)).min(1),
+});
+export type NarrativeBeat = z.infer<typeof NarrativeBeatSchema>;
+
+export const MagnitudeComparisonItemSchema = z.object({
+  id: z.string().min(1),
+  label: z.string().min(1),
+  group: z.enum(["measured", "planned"]),
+  value: z.number().finite(),
+  displayValue: z.string().min(1),
+  period: z.string().min(1),
+  figureKind: FigureKindSchema,
+  tone: VisualToneSchema,
+  sourceUrl: z.string().min(1),
+  note: z.string().optional(),
+});
+export type MagnitudeComparisonItem = z.infer<
+  typeof MagnitudeComparisonItemSchema
+>;
+
+export const MagnitudeComparisonBlockSchema = z.object({
+  kind: z.literal("magnitude_comparison"),
+  title: z.string().min(1),
+  subtitle: z.string().min(1),
+  unit: z.string().min(1),
+  calloutBadge: z.string().optional(),
+  footnote: z.string().optional(),
+  items: z.array(MagnitudeComparisonItemSchema).min(1),
+});
+export type MagnitudeComparisonBlock = z.infer<
+  typeof MagnitudeComparisonBlockSchema
+>;
+
+export const TensionSideSchema = z.object({
+  id: z.string().min(1),
+  stance: z.string().min(1),
+  tagline: z.string().min(1),
+  summary: z.string().min(1),
+  anchorFigure: z.string().optional(),
+  supportingPoints: z.array(z.string().min(1)),
+  quote: z.string().min(1),
+  sourceUrl: z.string().min(1),
+});
+export type TensionSide = z.infer<typeof TensionSideSchema>;
+
+export const TensionSplitBlockSchema = z.object({
+  kind: z.literal("tension_split"),
+  title: z.string().min(1),
+  subtitle: z.string().min(1),
+  axisLabel: z.string().min(1),
+  synthesisNote: z.string().min(1),
+  sideA: TensionSideSchema,
+  sideB: TensionSideSchema,
+});
+export type TensionSplitBlock = z.infer<typeof TensionSplitBlockSchema>;
 
 export const VisualBlockSchema = z.discriminatedUnion("kind", [
-  z.object({
-    kind: z.literal("metric_grid"),
-    title: z.string().min(1),
-    metrics: z.array(MetricGridItemSchema).min(1),
-  }),
-  z.object({
-    kind: z.literal("bar_comparison"),
-    title: z.string().min(1),
-    unit: z.string().min(1),
-    items: z.array(BarComparisonItemSchema).min(1),
-  }),
-  z.object({
-    kind: z.literal("timeline_evolution"),
-    title: z.string().min(1),
-    unit: z.string().min(1),
-    points: z.array(TimelinePointSchema).min(1),
-  }),
-  z.object({
-    kind: z.literal("disagreement_split"),
-    title: z.string().min(1),
-    topic: z.string().min(1),
-    positionA: DisagreementPositionSchema,
-    positionB: DisagreementPositionSchema,
-  }),
+  MagnitudeComparisonBlockSchema,
+  TensionSplitBlockSchema,
 ]);
-
 export type VisualBlock = z.infer<typeof VisualBlockSchema>;
 
 export const SceneSchema = z.object({
   id: z.string().min(1),
+  dimension: z.string().min(1),
   title: z.string().min(1),
+  summary: z.string().min(1),
   dimensionIds: z.array(z.string().min(1)),
   claimIds: z.array(z.string().min(1)).min(1),
-  paragraphs: z.array(AnswerParagraphSchema).min(1),
-  takeaway: z.string().min(1),
+  beats: z.array(NarrativeBeatSchema).min(1),
   visual: VisualBlockSchema.optional(),
 });
-
 export type Scene = z.infer<typeof SceneSchema>;
 
 export const DraftSceneSchema = SceneSchema.extend({
   visual: VisualBlockSchema,
 });
 
-export const NarrativeSchema = z.object({
-  title: z.string().min(1),
-  subtitle: z.string().optional(),
-  thesis: z.string().min(1),
-  executiveTakeaway: z.string().min(1),
-  narrativeArc: z.string().min(1),
-  targetAudience: z.string().optional(),
-});
-
-export type Narrative = z.infer<typeof NarrativeSchema>;
-
 export const StoryboardSchema = z.object({
-  narrative: NarrativeSchema,
+  brief: StoryBriefSchema,
   scenes: z.array(SceneSchema).min(1),
 });
 
 export const DraftStoryboardSchema = z.object({
-  narrative: NarrativeSchema,
+  brief: StoryBriefSchema,
   scenes: z.array(DraftSceneSchema).min(1),
 });
 

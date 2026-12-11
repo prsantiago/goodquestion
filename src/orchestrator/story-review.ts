@@ -56,12 +56,12 @@ async function runEditorialReview(
   } catch (err) {
     const reason = err instanceof Error ? err.message : String(err);
     console.error(
-      `[${new Date().toISOString()}] [STORY-REVIEW] Revisión editorial no disponible: ${reason}`,
+      `[${new Date().toISOString()}] [STORY-REVIEW] Editorial review unavailable: ${reason}`,
     );
     const observation: EditorialObservation = {
       category: "review_unavailable",
       severity: "warning",
-      message: `La revisión editorial automática no pudo completarse: ${reason}`,
+      message: `Automated editorial review could not complete: ${reason}`,
     };
     return {
       output: {
@@ -134,12 +134,12 @@ export async function reviewStory(
     } catch (err) {
       const reason = err instanceof Error ? err.message : String(err);
       console.error(
-        `[${new Date().toISOString()}] [STORY-REVIEW] Pasada de reparación en Storytelling falló: ${reason}`,
+        `[${new Date().toISOString()}] [STORY-REVIEW] Storytelling repair pass failed: ${reason}`,
       );
       evaluation.editorial.observations.push({
         category: "review_unavailable",
         severity: "warning",
-        message: `La pasada de reparación en Storytelling no pudo completarse: ${reason}`,
+        message: `Storytelling repair pass could not complete: ${reason}`,
       });
     }
   }

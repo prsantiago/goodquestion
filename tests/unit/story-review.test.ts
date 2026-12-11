@@ -11,14 +11,14 @@ import {
 } from "../../src/orchestrator/story-review.js";
 import { sanitizeStoryboardSafely } from "../../src/orchestrator/story-review-validation.js";
 import {
-  baseReviewNarrative,
+  baseReviewBrief,
   makeValidReviewStoryboard,
   reviewBrief,
   reviewEvidence,
 } from "../fixtures/story-review-fixtures.js";
 
 describe("StoryReview domain schema", () => {
-  it("valida un resultado de StoryReview con defectos deterministas, observaciones editoriales e instrucciones de reparación", () => {
+  it("validates a StoryReview result with new deterministic issue codes and editorial observations", () => {
     const parsed = StoryReviewSchema.safeParse({
       passed: false,
       deterministicPassed: false,
@@ -26,8 +26,13 @@ describe("StoryReview domain schema", () => {
       deterministicIssues: [
         {
           sceneId: "scene-1",
-          code: "missing_unit",
-          message: "El bloque bar_comparison de scene-1 carece de unidad.",
+          code: "mixed_visual_units",
+          message: "Scene scene-1 mixes incompatible units.",
+        },
+        {
+          sceneId: "scene-1",
+          code: "leaked_internal_metadata",
+          message: "Scene scene-1 leaks internal claim metadata in prose.",
         },
       ],
       editorialObservations: [
@@ -35,10 +40,10 @@ describe("StoryReview domain schema", () => {
           sceneId: "scene-1",
           category: "measurement_vs_projection",
           severity: "critical",
-          message: "Presenta una proyección de 2026 como medición observada.",
+          message: "Presents a 2026 projection as an observed measurement.",
         },
       ],
-      repairInstructions: ["Añadir unidad explícita en scene-1."],
+      repairInstructions: ["Use a single unit across all items in scene-1."],
       repairAttempted: true,
       degradedSceneIds: ["scene-1"],
       reviewedAt: new Date("2026-11-26T12:00:00Z"),
@@ -46,12 +51,12 @@ describe("StoryReview domain schema", () => {
     expect(parsed.success).toBe(true);
   });
 
-  it("rechaza códigos de defecto o categorías editoriales desconocidos", () => {
+  it("rejects unknown issue codes or editorial categories", () => {
     const parsed = StoryReviewSchema.safeParse({
       passed: true,
       deterministicPassed: true,
       editorialPassed: true,
-      deterministicIssues: [{ code: "invalid_code", message: "No válido" }],
+      deterministicIssues: [{ code: "invalid_code", message: "Invalid" }],
       editorialObservations: [],
       repairInstructions: [],
       repairAttempted: false,
@@ -63,7 +68,7 @@ describe("StoryReview domain schema", () => {
 });
 
 describe("validateStoryboardDeterministically", () => {
-  it("aprueba un Storyboard con claimIds válidos, fuentes válidas, unidades, Evidencia del Cliente y Desacuerdos", () => {
+  it("passes a clean Storyboard with valid links, single-unit visuals, ClientEvidence, and tension_split", () => {
     const result = validateStoryboardDeterministically(
       makeValidReviewStoryboard(),
       reviewEvidence,
@@ -73,61 +78,132 @@ describe("validateStoryboardDeterministically", () => {
     expect(result.issues).toEqual([]);
   });
 
-  it("detecta bloques vacíos, unidades ausentes, claimIds inexistentes, sourceUrl no pertenecientes a la Evidencia y disagreement_split incompleto", () => {
+  it("rejects mixed_visual_units, leaked_internal_metadata, invalid_dimension_strip_link, unknown_claim_id, unknown_source_url, missing_unit, and incomplete_tension_split", () => {
     const defective: Storyboard = {
-      narrative: { ...baseReviewNarrative },
+      brief: {
+        ...structuredClone(baseReviewBrief),
+        executiveSummary:
+          "Observed demand was 42.5 kWh (c1, measurement, singleSource=true).",
+        dimensionStrip: [
+          {
+            sceneId: "scene-missing",
+            dimension: "Broken Link",
+            badgeLabel: "Invalid",
+            tone: "caution",
+            summary: "Points to nonexistent scene",
+          },
+        ],
+      },
       scenes: [
         {
-          id: "scene-bad-grid",
-          title: "Métricas rotas",
+          id: "scene-mixed",
+          dimension: "Mixed Units",
+          title: "Mixed units scene",
+          summary: "Summary",
           dimensionIds: ["consumo"],
-          claimIds: ["c-inexistente"],
-          paragraphs: [{ text: "Texto", claimIds: ["c-inexistente"] }],
-          takeaway: "Resumen",
-          visual: { kind: "metric_grid", title: "Vacío", metrics: [] },
-        },
-        {
-          id: "scene-bad-bar",
-          title: "Barras sin unidad",
-          dimensionIds: ["consumo"],
-          claimIds: ["c1"],
-          paragraphs: [{ text: "Texto", claimIds: ["c1"] }],
-          takeaway: "Resumen",
+          claimIds: ["c-missing"],
+          beats: [
+            {
+              id: "b-1",
+              lead: "Lead",
+              body: "Demand hit 42.5 kWh [c1] per client:submission.",
+              focusIds: ["m1"],
+              claimIds: ["c-missing"],
+            },
+          ],
           visual: {
-            kind: "bar_comparison",
-            title: "Sin unidad",
-            unit: "   ",
+            kind: "magnitude_comparison",
+            title: "Mixed chart",
+            subtitle: "Sub",
+            unit: "kWh",
             items: [
               {
-                label: "Inventada",
-                value: 10,
-                displayValue: "10",
+                id: "m1",
+                label: "Usage",
+                group: "measured",
+                value: 42.5,
+                displayValue: "42.5 kWh",
+                period: "2025",
                 figureKind: "measurement",
-                provenance: "external",
-                sourceUrl: "https://inventada.example/bad",
+                tone: "primary",
+                sourceUrl: "https://ree.es/consumo-2025",
+              },
+              {
+                id: "m2",
+                label: "Share",
+                group: "measured",
+                value: 14,
+                displayValue: "14%",
+                period: "2025",
+                figureKind: "measurement",
+                tone: "contrast",
+                sourceUrl: "https://invented.example/bad",
               },
             ],
           },
         },
         {
-          id: "scene-bad-split",
-          title: "Desacuerdo incompleto",
+          id: "scene-no-unit",
+          dimension: "No Unit",
+          title: "Missing unit",
+          summary: "Summary",
           dimensionIds: ["consumo"],
           claimIds: ["c1"],
-          paragraphs: [{ text: "Texto", claimIds: ["c1"] }],
-          takeaway: "Resumen",
+          beats: [
+            {
+              id: "b-2",
+              lead: "Lead",
+              body: "Clean narrative body.",
+              focusIds: [],
+              claimIds: ["c1"],
+            },
+          ],
           visual: {
-            kind: "disagreement_split",
+            kind: "magnitude_comparison",
+            title: "No unit chart",
+            subtitle: "Sub",
+            unit: "   ",
+            items: [],
+          },
+        },
+        {
+          id: "scene-bad-tension",
+          dimension: "Tension",
+          title: "Incomplete tension",
+          summary: "Summary",
+          dimensionIds: ["consumo"],
+          claimIds: ["c1"],
+          beats: [
+            {
+              id: "b-3",
+              lead: "Lead",
+              body: "Clean narrative body.",
+              focusIds: ["a"],
+              claimIds: ["c1"],
+            },
+          ],
+          visual: {
+            kind: "tension_split",
             title: "Debate",
-            topic: "Debate",
-            positionA: {
+            subtitle: "Sub",
+            axisLabel: "Axis",
+            synthesisNote: "Note",
+            sideA: {
+              id: "a",
               stance: "   ",
-              summary: "Solo resumen",
+              tagline: "Tag A",
+              summary: "Summary A",
+              supportingPoints: ["Point A"],
+              quote: "Quote A",
               sourceUrl: "https://ree.es/consumo-2025",
             },
-            positionB: {
-              stance: "Postura B",
+            sideB: {
+              id: "b",
+              stance: "Stance B",
+              tagline: "Tag B",
               summary: "   ",
+              supportingPoints: ["Point B"],
+              quote: "Quote B",
               sourceUrl: "https://cnmc.es/proyeccion-2026",
             },
           },
@@ -142,36 +218,63 @@ describe("validateStoryboardDeterministically", () => {
     );
     expect(result.passed).toBe(false);
     const codes = new Set(result.issues.map((i) => i.code));
+    expect(codes.has("invalid_dimension_strip_link")).toBe(true);
+    expect(codes.has("leaked_internal_metadata")).toBe(true);
+    expect(codes.has("mixed_visual_units")).toBe(true);
     expect(codes.has("unknown_claim_id")).toBe(true);
+    expect(codes.has("unknown_source_url")).toBe(true);
     expect(codes.has("empty_visual_items")).toBe(true);
     expect(codes.has("missing_unit")).toBe(true);
-    expect(codes.has("unknown_source_url")).toBe(true);
-    expect(codes.has("incomplete_disagreement_split")).toBe(true);
+    expect(codes.has("incomplete_tension_split")).toBe(true);
     expect(result.repairInstructions.length).toBeGreaterThan(0);
   });
 
-  it("detecta la omisión de Evidencia del Cliente y Desacuerdos presentes en la Evidencia", () => {
+  it("rejects missing ClientEvidence and missing tension_split (incomplete_tension_split) when EvidenceBase has Disagreements", () => {
     const omitting: Storyboard = {
-      narrative: { ...baseReviewNarrative },
+      brief: {
+        ...structuredClone(baseReviewBrief),
+        dimensionStrip: [
+          {
+            sceneId: "scene-only-external",
+            dimension: "Grid Demand",
+            badgeLabel: "42.5 kWh",
+            tone: "primary",
+            summary: "External only",
+          },
+        ],
+      },
       scenes: [
         {
           id: "scene-only-external",
-          title: "Solo dato externo",
+          dimension: "Grid Demand",
+          title: "External baseline only",
+          summary: "Summary",
           dimensionIds: ["consumo"],
           claimIds: ["c1"],
-          paragraphs: [{ text: "Consumo 42,5 kWh.", claimIds: ["c1"] }],
-          takeaway: "Solo fuente externa.",
+          beats: [
+            {
+              id: "b-1",
+              lead: "National usage reached 42.5 kWh.",
+              body: "Observed demand stood at 42.5 kWh across residential connections.",
+              focusIds: ["ree-2025"],
+              claimIds: ["c1"],
+            },
+          ],
           visual: {
-            kind: "metric_grid",
-            title: "Métricas",
-            metrics: [
+            kind: "magnitude_comparison",
+            title: "Demand",
+            subtitle: "Sub",
+            unit: "kWh",
+            items: [
               {
-                label: "Consumo 2025",
-                value: "42.5",
-                unit: "kWh",
+                id: "ree-2025",
+                label: "National average",
+                group: "measured",
+                value: 42.5,
+                displayValue: "42.5 kWh",
                 period: "2025",
                 figureKind: "measurement",
-                isSingleSource: true,
+                tone: "primary",
                 sourceUrl: "https://ree.es/consumo-2025",
               },
             ],
@@ -187,12 +290,12 @@ describe("validateStoryboardDeterministically", () => {
     );
     const codes = new Set(result.issues.map((i) => i.code));
     expect(codes.has("missing_client_evidence")).toBe(true);
-    expect(codes.has("missing_disagreement")).toBe(true);
+    expect(codes.has("incomplete_tension_split")).toBe(true);
   });
 });
 
-describe("reviewStory: revisión editorial, pasada única de reparación y degradación segura", () => {
-  it("ejecuta una única pasada de reparación en Storytelling con repairInstructions ante defectos editoriales", async () => {
+describe("reviewStory: editorial review, single repair pass, and safe degradation", () => {
+  it("runs a single repair pass in Storytelling with repairInstructions on editorial issues", async () => {
     let reviewCalls = 0;
     const storytellingPrompts: string[] = [];
     const reviewModel = new OpenRouterModel({
@@ -209,11 +312,11 @@ describe("reviewStory: revisión editorial, pasada única de reparación y degra
                       sceneId: "scene-2",
                       category: "measurement_vs_projection",
                       severity: "critical",
-                      message: "Confunde proyección 2026 con medición.",
+                      message: "Confuses 2026 projection with measurement.",
                     },
                   ],
                   repairInstructions: [
-                    "Aclarar en scene-2 que 40,0 kWh es proyección 2026.",
+                    "Clarify in scene-2 that 40.0 kWh is a 2026 projection.",
                   ],
                 }
               : { passed: true, observations: [], repairInstructions: [] },
@@ -229,7 +332,7 @@ describe("reviewStory: revisión editorial, pasada única de reparación y degra
       generateObjectFn: async ({ messages, schema }) => {
         storytellingPrompts.push(messages.map((m) => m.content).join("\n"));
         const repaired = makeValidReviewStoryboard();
-        repaired.scenes[1].takeaway = "Escenarios proyectados para 2026.";
+        repaired.scenes[1].summary = "Projected 2026 scenarios compared.";
         return {
           object: schema.parse(repaired),
           inputTokens: 30,
@@ -250,27 +353,43 @@ describe("reviewStory: revisión editorial, pasada única de reparación y degra
     expect(result.review.repairAttempted).toBe(true);
     expect(storytellingPrompts).toHaveLength(1);
     expect(storytellingPrompts[0]).toContain(
-      "Aclarar en scene-2 que 40,0 kWh es proyección 2026.",
+      "Clarify in scene-2 that 40.0 kWh is a 2026 projection.",
     );
   });
 
-  it("degrada solo el bloque visual afectado y conserva los párrafos respaldados cuando persisten defectos tras la reparación", async () => {
+  it("degrades only the broken visual block and preserves grounded beats when defects persist after repair", async () => {
     const defective = makeValidReviewStoryboard();
     defective.scenes[0].visual = {
-      kind: "bar_comparison",
-      title: "Sin unidad",
-      unit: "   ",
+      kind: "magnitude_comparison",
+      title: "Mixed unit chart",
+      subtitle: "Sub",
+      unit: "kWh",
       items: [
         {
-          label: "Media REE",
+          id: "ree-2025",
+          label: "REE",
+          group: "measured",
           value: 42.5,
-          displayValue: "42,5 kWh",
+          displayValue: "42.5 kWh",
+          period: "2025",
           figureKind: "measurement",
-          provenance: "external",
+          tone: "primary",
+          sourceUrl: "https://ree.es/consumo-2025",
+        },
+        {
+          id: "share-2025",
+          label: "Share",
+          group: "measured",
+          value: 14,
+          displayValue: "14%",
+          period: "2025",
+          figureKind: "measurement",
+          tone: "contrast",
           sourceUrl: "https://ree.es/consumo-2025",
         },
       ],
     };
+
     const reviewModel = new OpenRouterModel({
       apiKey: "test-or",
       generateObjectFn: async ({ schema }) => ({
@@ -281,10 +400,10 @@ describe("reviewStory: revisión editorial, pasada única de reparación y degra
               sceneId: "scene-1",
               category: "tone_and_focus",
               severity: "warning",
-              message: "El tono podría ser más técnico.",
+              message: "Sharpen technical focus.",
             },
           ],
-          repairInstructions: ["Ajustar el tono al comité técnico."],
+          repairInstructions: ["Use a single unit in scene-1."],
         }),
         inputTokens: 15,
         outputTokens: 15,
@@ -309,14 +428,15 @@ describe("reviewStory: revisión editorial, pasada única de reparación y degra
     expect(result.review.repairAttempted).toBe(true);
     expect(result.review.degradedSceneIds).toEqual(["scene-1"]);
     expect(result.storyboard.scenes[0].visual).toBeUndefined();
-    expect(result.storyboard.scenes[0].paragraphs).toEqual(
-      defective.scenes[0].paragraphs,
+    expect(result.storyboard.scenes[0].beats[0].focusIds).toEqual([]);
+    expect(result.storyboard.scenes[0].beats[0].body).toBe(
+      defective.scenes[0].beats[0].body,
     );
-    expect(result.storyboard.scenes[1].visual?.kind).toBe("disagreement_split");
+    expect(result.storyboard.scenes[1].visual?.kind).toBe("tension_split");
     expect(result.review.editorialObservations).toHaveLength(1);
   });
 
-  it("nunca falla si la revisión editorial lanza error y reporta editorialPassed=false de forma transparente", async () => {
+  it("never throws when editorial review fails and transparently records editorialPassed=false", async () => {
     const failingModel = new OpenRouterModel({
       apiKey: "test-or",
       generateObjectFn: async () => {
@@ -339,12 +459,27 @@ describe("reviewStory: revisión editorial, pasada única de reparación y degra
     );
   });
 
-  it("sanitizeStoryboardSafely nunca emite claimIds vacíos y produce un Storyboard válido según StoryboardSchema", () => {
+  it("sanitizeStoryboardSafely repairs broken dimensionStrip links, prunes focusIds, and emits a schema-valid Storyboard", () => {
     const broken = makeValidReviewStoryboard();
-    broken.scenes[0].dimensionIds = ["dim-inexistente"];
-    broken.scenes[0].claimIds = ["c-inventado"];
-    broken.scenes[0].paragraphs = [
-      { text: "Párrafo con claimId inventado.", claimIds: ["c-inventado"] },
+    broken.brief.dimensionStrip = [
+      {
+        sceneId: "missing-scene",
+        dimension: "Broken",
+        badgeLabel: "Bad",
+        tone: "caution",
+        summary: "Invalid link",
+      },
+    ];
+    broken.scenes[0].dimensionIds = ["dim-missing"];
+    broken.scenes[0].claimIds = ["c-invented"];
+    broken.scenes[0].beats = [
+      {
+        id: "b-1",
+        lead: "Lead",
+        body: "Beat with invented claim.",
+        focusIds: ["nonexistent-id"],
+        claimIds: ["c-invented"],
+      },
     ];
 
     const { storyboard, degradedSceneIds } = sanitizeStoryboardSafely(
@@ -356,7 +491,9 @@ describe("reviewStory: revisión editorial, pasada única de reparación y degra
     expect(degradedSceneIds).toEqual(["scene-1"]);
     expect(storyboard.scenes[0].dimensionIds).toEqual([]);
     expect(storyboard.scenes[0].claimIds).toEqual(["c1"]);
-    expect(storyboard.scenes[0].paragraphs[0].claimIds).toEqual(["c1"]);
+    expect(storyboard.scenes[0].beats[0].claimIds).toEqual(["c1"]);
+    expect(storyboard.scenes[0].beats[0].focusIds).toEqual([]);
+    expect(storyboard.brief.dimensionStrip[0].sceneId).toBe("scene-1");
     expect(StoryboardSchema.safeParse(storyboard).success).toBe(true);
   });
 });

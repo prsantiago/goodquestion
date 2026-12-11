@@ -25,11 +25,7 @@ export function buildGroundingContext(
   }
   const clientClaimIds = new Set(
     evidence.claims
-      .filter(
-        (c) =>
-          c.isClientProvided ||
-          c.supportingSourceUrls.includes(CLIENT_SOURCE_URL),
-      )
+      .filter((c) => c.supportingSourceUrls.includes(CLIENT_SOURCE_URL))
       .map((c) => c.id),
   );
   return {
@@ -40,20 +36,67 @@ export function buildGroundingContext(
   };
 }
 
+function classifyUnitFamily(raw: string): string | null {
+  const text = raw.trim().toLowerCase();
+  if (!text) return null;
+  if (text.includes("%") || /\bpercent(?:age)?\b|\bpct\b/.test(text)) {
+    return "percent";
+  }
+  if (/[$€£¥]|\b(usd|eur|gbp)\b/.test(text)) {
+    return "currency";
+  }
+  if (/\d\s*x\b/.test(text)) {
+    return "multiplier";
+  }
+  const cleaned = text
+    .replace(
+      /^[+-]?\d[\d,.\s]*(?:[kmbt]|bn|mn|million|billion|thousand)?\b/i,
+      "",
+    )
+    .trim();
+  return cleaned || null;
+}
+
+export function detectMixedVisualUnits(
+  declaredUnit: string,
+  displayValues: string[],
+): boolean {
+  const declaredFamily = classifyUnitFamily(declaredUnit);
+  const itemFamilies = new Set<string>();
+  for (const val of displayValues) {
+    const family = classifyUnitFamily(val);
+    if (!family) continue;
+    if (
+      declaredFamily &&
+      (family === "percent" ||
+        declaredFamily === "percent" ||
+        family === "currency" ||
+        declaredFamily === "currency") &&
+      family !== declaredFamily
+    ) {
+      return true;
+    }
+    itemFamilies.add(family);
+  }
+  return itemFamilies.size > 1;
+}
+
+export function visualItemIds(visual: VisualBlock | undefined): Set<string> {
+  if (!visual) return new Set();
+  switch (visual.kind) {
+    case "magnitude_comparison":
+      return new Set(visual.items.map((item) => item.id));
+    case "tension_split":
+      return new Set([visual.sideA.id, visual.sideB.id]);
+  }
+}
+
 function mapVisualBlockUrls(
   visual: VisualBlock,
   mapUrl: (url: string) => string,
 ): VisualBlock {
   switch (visual.kind) {
-    case "metric_grid":
-      return {
-        ...visual,
-        metrics: visual.metrics.map((m) => ({
-          ...m,
-          sourceUrl: mapUrl(m.sourceUrl),
-        })),
-      };
-    case "bar_comparison":
+    case "magnitude_comparison":
       return {
         ...visual,
         items: visual.items.map((item) => ({
@@ -61,25 +104,11 @@ function mapVisualBlockUrls(
           sourceUrl: mapUrl(item.sourceUrl),
         })),
       };
-    case "timeline_evolution":
+    case "tension_split":
       return {
         ...visual,
-        points: visual.points.map((pt) => ({
-          ...pt,
-          sourceUrl: mapUrl(pt.sourceUrl),
-        })),
-      };
-    case "disagreement_split":
-      return {
-        ...visual,
-        positionA: {
-          ...visual.positionA,
-          sourceUrl: mapUrl(visual.positionA.sourceUrl),
-        },
-        positionB: {
-          ...visual.positionB,
-          sourceUrl: mapUrl(visual.positionB.sourceUrl),
-        },
+        sideA: { ...visual.sideA, sourceUrl: mapUrl(visual.sideA.sourceUrl) },
+        sideB: { ...visual.sideB, sourceUrl: mapUrl(visual.sideB.sourceUrl) },
       };
   }
 }
@@ -107,17 +136,22 @@ export function normalizeStoryboardGrounding(
 
   return {
     ...storyboard,
-    scenes: storyboard.scenes.map((scene) => ({
-      ...scene,
-      claimIds: normalizeClaimIds(scene.claimIds, claimIdMap),
-      paragraphs: scene.paragraphs.map((p) => ({
-        ...p,
-        claimIds: normalizeClaimIds(p.claimIds, claimIdMap),
-      })),
-      visual: scene.visual
+    scenes: storyboard.scenes.map((scene) => {
+      const normalizedVisual = scene.visual
         ? mapVisualBlockUrls(scene.visual, canonicalizeUrl)
-        : undefined,
-    })),
+        : undefined;
+      const validIds = visualItemIds(normalizedVisual);
+      return {
+        ...scene,
+        claimIds: normalizeClaimIds(scene.claimIds, claimIdMap),
+        beats: scene.beats.map((beat) => ({
+          ...beat,
+          focusIds: beat.focusIds.filter((id) => validIds.has(id)),
+          claimIds: normalizeClaimIds(beat.claimIds, claimIdMap),
+        })),
+        visual: normalizedVisual,
+      };
+    }),
   };
 }
 
@@ -128,61 +162,50 @@ function sanitizeVisualBlock(
   if (!visual) return { visual: undefined, degraded: false };
 
   switch (visual.kind) {
-    case "metric_grid": {
-      const valid = visual.metrics.flatMap((m) => {
-        const resolved = resolveSourceUrl(m.sourceUrl, validSourceUrls);
-        if (!m.unit.trim() || !resolved) return [];
-        return [{ ...m, unit: m.unit.trim(), sourceUrl: resolved }];
-      });
-      if (valid.length === 0) return { visual: undefined, degraded: true };
-      return {
-        visual: { ...visual, metrics: valid },
-        degraded: valid.length < visual.metrics.length,
-      };
-    }
-    case "bar_comparison": {
+    case "magnitude_comparison": {
       if (!visual.unit.trim()) return { visual: undefined, degraded: true };
       const valid = visual.items.flatMap((item) => {
         const resolved = resolveSourceUrl(item.sourceUrl, validSourceUrls);
         return resolved ? [{ ...item, sourceUrl: resolved }] : [];
       });
       if (valid.length === 0) return { visual: undefined, degraded: true };
+      if (
+        detectMixedVisualUnits(
+          visual.unit,
+          valid.map((item) => item.displayValue),
+        )
+      ) {
+        return { visual: undefined, degraded: true };
+      }
       return {
         visual: { ...visual, unit: visual.unit.trim(), items: valid },
         degraded: valid.length < visual.items.length,
       };
     }
-    case "timeline_evolution": {
-      if (!visual.unit.trim()) return { visual: undefined, degraded: true };
-      const valid = visual.points.flatMap((pt) => {
-        const resolved = resolveSourceUrl(pt.sourceUrl, validSourceUrls);
-        return resolved ? [{ ...pt, sourceUrl: resolved }] : [];
-      });
-      if (valid.length === 0) return { visual: undefined, degraded: true };
-      return {
-        visual: { ...visual, unit: visual.unit.trim(), points: valid },
-        degraded: valid.length < visual.points.length,
-      };
-    }
-    case "disagreement_split": {
-      const a = visual.positionA;
-      const b = visual.positionB;
+    case "tension_split": {
+      const a = visual.sideA;
+      const b = visual.sideB;
       const urlA = resolveSourceUrl(a.sourceUrl, validSourceUrls);
       const urlB = resolveSourceUrl(b.sourceUrl, validSourceUrls);
       const valid =
-        Boolean(visual.topic.trim()) &&
+        Boolean(visual.axisLabel.trim()) &&
+        Boolean(visual.synthesisNote.trim()) &&
         Boolean(a.stance.trim()) &&
+        Boolean(a.tagline.trim()) &&
         Boolean(a.summary.trim()) &&
+        Boolean(a.quote.trim()) &&
         Boolean(b.stance.trim()) &&
+        Boolean(b.tagline.trim()) &&
         Boolean(b.summary.trim()) &&
+        Boolean(b.quote.trim()) &&
         urlA !== null &&
         urlB !== null;
       if (!valid) return { visual: undefined, degraded: true };
       return {
         visual: {
           ...visual,
-          positionA: { ...a, sourceUrl: urlA },
-          positionB: { ...b, sourceUrl: urlB },
+          sideA: { ...a, sourceUrl: urlA },
+          sideB: { ...b, sourceUrl: urlB },
         },
         degraded: false,
       };
@@ -222,6 +245,7 @@ export function sanitizeStoryboardSafely(
       scene.visual,
       validSourceUrls,
     );
+    const validVisualIds = visualItemIds(visual);
     const validDimensions = [
       ...new Set(
         scene.dimensionIds.filter((dimId) => validDimensionIds.has(dimId)),
@@ -236,19 +260,23 @@ export function sanitizeStoryboardSafely(
 
     const initialSceneClaims = filterClaimIds(scene.claimIds, undefined);
     let claimsStripped = initialSceneClaims.stripped;
-    const paraFallback = initialSceneClaims.ids[0] ?? sceneFallbackClaimId;
-    const paragraphs = scene.paragraphs.map((p) => {
-      const filtered = filterClaimIds(p.claimIds, paraFallback);
+    const beatFallback = initialSceneClaims.ids[0] ?? sceneFallbackClaimId;
+    const beats = scene.beats.map((beat) => {
+      const filtered = filterClaimIds(beat.claimIds, beatFallback);
       if (filtered.stripped) claimsStripped = true;
-      return { ...p, claimIds: filtered.ids };
+      return {
+        ...beat,
+        focusIds: beat.focusIds.filter((id) => validVisualIds.has(id)),
+        claimIds: filtered.ids,
+      };
     });
 
     const resolvedSceneClaimIds =
       initialSceneClaims.ids.length > 0
         ? initialSceneClaims.ids
         : [
-            ...(paragraphs[0]?.claimIds[0]
-              ? [paragraphs[0].claimIds[0]]
+            ...(beats[0]?.claimIds[0]
+              ? [beats[0].claimIds[0]]
               : sceneFallbackClaimId
                 ? [sceneFallbackClaimId]
                 : []),
@@ -267,13 +295,25 @@ export function sanitizeStoryboardSafely(
       ...scene,
       dimensionIds: validDimensions,
       claimIds: resolvedSceneClaimIds,
-      paragraphs,
+      beats,
       visual,
     };
   });
 
+  const validSceneIds = new Set(scenes.map((s) => s.id));
+  const fallbackSceneId = scenes[0]?.id;
+  const dimensionStrip = storyboard.brief.dimensionStrip.map((item) =>
+    validSceneIds.has(item.sceneId) || !fallbackSceneId
+      ? item
+      : { ...item, sceneId: fallbackSceneId },
+  );
+
   return {
-    storyboard: { ...storyboard, scenes },
+    storyboard: {
+      ...storyboard,
+      brief: { ...storyboard.brief, dimensionStrip },
+      scenes,
+    },
     degradedSceneIds,
   };
 }
