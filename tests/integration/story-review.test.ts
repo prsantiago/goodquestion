@@ -8,6 +8,7 @@ import {
   type ActivePipelineStage,
 } from "../../src/orchestrator/research-answer.js";
 import {
+  baseReviewBrief,
   reviewBriefText,
   reviewPlanPayload,
   reviewSynthesisPayload,
@@ -24,9 +25,9 @@ function makeExaTool(counter: { calls: number }) {
           results: [
             {
               url: "https://ree.es/consumo-2025",
-              title: "Informe REE 2025",
+              title: "REE Report 2025",
               publishedDate: "2025-11-01",
-              highlights: ["El consumo observado en 2025 fue 42,5 kWh."],
+              highlights: ["Observed consumption in 2025 was 42.5 kWh."],
             },
           ],
           costDollars: { total: 0.005 },
@@ -38,8 +39,13 @@ function makeExaTool(counter: { calls: number }) {
 
 const okMeta = { inputTokens: 15, outputTokens: 20, costUsd: 0.001 };
 
+const singleSceneBrief = {
+  ...baseReviewBrief,
+  dimensionStrip: [baseReviewBrief.dimensionStrip[0]],
+};
+
 describe("StoryReview integration in ResearchAnswerPipeline & createResearchApp", () => {
-  it("expone la etapa reviewing, ejecuta una única pasada de reparación con repairInstructions y no repite búsquedas en Exa", async () => {
+  it("exposes reviewing stage, runs a single repair pass with repairInstructions, and never repeats Exa searches", async () => {
     const exaCounter = { calls: 0 };
     const stages: ActivePipelineStage[] = [];
     const storytellingPrompts: string[] = [];
@@ -59,59 +65,73 @@ describe("StoryReview integration in ResearchAnswerPipeline & createResearchApp"
           const isRepair = storytellingPrompts.length > 1;
           return {
             object: schema.parse({
-              narrative: {
-                title: isRepair
-                  ? "Consumo residencial reparado"
-                  : "Borrador inicial",
-                thesis: "El autoconsumo modera la demanda.",
-                executiveTakeaway: "42,5 kWh frente a 18 kWh del cliente.",
-                narrativeArc: "De la medición al dato del cliente.",
+              brief: {
+                ...singleSceneBrief,
+                headline: isRepair
+                  ? "Repaired residential demand briefing"
+                  : "Initial draft briefing",
               },
               scenes: [
                 {
                   id: "scene-1",
-                  title: "Consumo observado",
+                  dimension: "Grid Demand",
+                  title: "Observed consumption",
+                  summary: "Comparing operator measurements with client data.",
                   dimensionIds: ["consumo"],
                   claimIds: isRepair ? ["c1", "c2"] : ["c1"],
-                  paragraphs: [
+                  beats: [
                     {
-                      text: isRepair
-                        ? "El consumo medido fue 42,5 kWh frente a 18 kWh del cliente."
-                        : "El consumo fue 42,5 kWh.",
+                      id: "b-1",
+                      lead: "National usage reached 42.5 kWh.",
+                      body: isRepair
+                        ? "Observed demand reached 42.5 kWh compared with 18 kWh from the client."
+                        : "Observed demand reached 42.5 kWh.",
+                      focusIds: isRepair
+                        ? ["ree-2025", "client-2025"]
+                        : ["ree-2025"],
                       claimIds: isRepair ? ["c1", "c2"] : ["c1"],
                     },
                   ],
-                  takeaway: "Contraste verificado.",
                   visual: {
-                    kind: "bar_comparison",
-                    title: "Comparativa",
+                    kind: "magnitude_comparison",
+                    title: "Consumption comparison",
+                    subtitle: "2025 residential usage",
                     unit: "kWh",
                     items: isRepair
                       ? [
                           {
-                            label: "Media REE",
+                            id: "ree-2025",
+                            label: "REE average",
+                            group: "measured",
                             value: 42.5,
-                            displayValue: "42,5 kWh",
+                            displayValue: "42.5 kWh",
+                            period: "2025",
                             figureKind: "measurement",
-                            provenance: "external",
+                            tone: "primary",
                             sourceUrl: "https://ree.es/consumo-2025",
                           },
                           {
-                            label: "Cliente",
+                            id: "client-2025",
+                            label: "Client household",
+                            group: "measured",
                             value: 18,
                             displayValue: "18 kWh",
+                            period: "2025",
                             figureKind: "measurement",
-                            provenance: "client",
+                            tone: "contrast",
                             sourceUrl: "client:submission",
                           },
                         ]
                       : [
                           {
-                            label: "Media REE",
+                            id: "ree-2025",
+                            label: "REE average",
+                            group: "measured",
                             value: 42.5,
-                            displayValue: "42,5 kWh",
+                            displayValue: "42.5 kWh",
+                            period: "2025",
                             figureKind: "measurement",
-                            provenance: "external",
+                            tone: "primary",
                             sourceUrl: "https://ree.es/consumo-2025",
                           },
                         ],
@@ -135,11 +155,11 @@ describe("StoryReview integration in ResearchAnswerPipeline & createResearchApp"
                       category: "tone_and_focus",
                       severity: "critical",
                       message:
-                        "Falta contrastar el dato de 18 kWh del cliente.",
+                        "Missing comparison with client-submitted 18 kWh.",
                     },
                   ],
                   repairInstructions: [
-                    "Incorporar la Evidencia del Cliente (18 kWh) en scene-1.",
+                    "Include ClientEvidence (18 kWh) in scene-1.",
                   ],
                 }
               : { passed: true, observations: [], repairInstructions: [] },
@@ -166,18 +186,18 @@ describe("StoryReview integration in ResearchAnswerPipeline & createResearchApp"
     ]);
     expect(exaCounter.calls).toBe(1);
     expect(storytellingPrompts).toHaveLength(2);
-    expect(storytellingPrompts[1]).toContain("INSTRUCCIONES DE REPARACIÓN");
+    expect(storytellingPrompts[1]).toContain("REPAIR INSTRUCTIONS");
     expect(storytellingPrompts[1]).toContain(
-      "Incorporar la Evidencia del Cliente (18 kWh) en scene-1.",
+      "Include ClientEvidence (18 kWh) in scene-1.",
     );
     expect(answer.storyReview?.passed).toBe(true);
     expect(answer.storyReview?.repairAttempted).toBe(true);
-    expect(answer.storyboard?.narrative.title).toBe(
-      "Consumo residencial reparado",
+    expect(answer.storyboard?.brief.headline).toBe(
+      "Repaired residential demand briefing",
     );
   });
 
-  it("nunca falla con 502 si persisten defectos tras la reparación: degrada el bloque visual afectado, conserva StoryReview y publica 200 OK en /r/:jobId", async () => {
+  it("degrades only the broken visual block when defects persist after repair and publishes 200 OK at /r/:jobId", async () => {
     const exaCounter = { calls: 0 };
     let storytellingCalls = 0;
 
@@ -200,36 +220,58 @@ describe("StoryReview integration in ResearchAnswerPipeline & createResearchApp"
               storytellingCalls += 1;
               return {
                 object: schema.parse({
-                  narrative: {
-                    title: "Historia con bloque degradado",
-                    thesis: "El autoconsumo modera la demanda.",
-                    executiveTakeaway: "42,5 kWh medidos en 2025.",
-                    narrativeArc: "De la medición nacional al autoconsumo.",
+                  brief: {
+                    ...baseReviewBrief,
+                    headline: "Briefing with degraded visual",
+                    dimensionStrip: [
+                      {
+                        sceneId: "scene-defective",
+                        dimension: "Mixed Units",
+                        badgeLabel: "Degraded",
+                        tone: "caution",
+                        summary: "Unit mismatch",
+                      },
+                      {
+                        sceneId: "scene-healthy",
+                        dimension: "Verified Baseline",
+                        badgeLabel: "42.5 kWh",
+                        tone: "primary",
+                        summary: "Healthy visual",
+                      },
+                    ],
                   },
                   scenes: [
                     {
                       id: "scene-defective",
-                      title: "Escena con visual sin unidad",
+                      dimension: "Mixed Units",
+                      title: "Scene with missing unit",
+                      summary: "Narrative beats remain intact.",
                       dimensionIds: ["consumo"],
                       claimIds: ["c1", "c2"],
-                      paragraphs: [
+                      beats: [
                         {
-                          text: "Párrafo respaldado: 42,5 kWh frente a 18 kWh del cliente.",
+                          id: "b-1",
+                          lead: "Grounded beat survives degradation.",
+                          body: "Observed demand stood at 42.5 kWh compared with 18 kWh from the client.",
+                          focusIds: ["ree-2025"],
                           claimIds: ["c1", "c2"],
                         },
                       ],
-                      takeaway: "Los párrafos narrativos permanecen intactos.",
                       visual: {
-                        kind: "bar_comparison",
-                        title: "Bloque sin unidad",
+                        kind: "magnitude_comparison",
+                        title: "Unitless broken chart",
+                        subtitle: "Sub",
                         unit: "   ",
                         items: [
                           {
-                            label: "Media REE",
+                            id: "ree-2025",
+                            label: "REE average",
+                            group: "measured",
                             value: 42.5,
-                            displayValue: "42,5 kWh",
+                            displayValue: "42.5 kWh",
+                            period: "2025",
                             figureKind: "measurement",
-                            provenance: "external",
+                            tone: "primary",
                             sourceUrl: "https://ree.es/consumo-2025",
                           },
                         ],
@@ -237,27 +279,35 @@ describe("StoryReview integration in ResearchAnswerPipeline & createResearchApp"
                     },
                     {
                       id: "scene-healthy",
-                      title: "Escena con visual sano",
+                      dimension: "Verified Baseline",
+                      title: "Scene with valid visual",
+                      summary: "Verified operator baseline.",
                       dimensionIds: ["consumo"],
                       claimIds: ["c1"],
-                      paragraphs: [
+                      beats: [
                         {
-                          text: "La medición oficial de REE es 42,5 kWh.",
+                          id: "b-2",
+                          lead: "Official baseline is 42.5 kWh.",
+                          body: "Official REE records confirm 42.5 kWh average consumption.",
+                          focusIds: ["ree-ok"],
                           claimIds: ["c1"],
                         },
                       ],
-                      takeaway: "Dato verificado con unidad.",
                       visual: {
-                        kind: "metric_grid",
-                        title: "Indicadores verificados",
-                        metrics: [
+                        kind: "magnitude_comparison",
+                        title: "Verified indicators",
+                        subtitle: "2025 baseline",
+                        unit: "kWh",
+                        items: [
                           {
-                            label: "Consumo REE",
-                            value: "42,5",
-                            unit: "kWh",
+                            id: "ree-ok",
+                            label: "REE average",
+                            group: "measured",
+                            value: 42.5,
+                            displayValue: "42.5 kWh",
                             period: "2025",
                             figureKind: "measurement",
-                            isSingleSource: true,
+                            tone: "primary",
                             sourceUrl: "https://ree.es/consumo-2025",
                           },
                         ],
@@ -277,11 +327,11 @@ describe("StoryReview integration in ResearchAnswerPipeline & createResearchApp"
                     sceneId: "scene-defective",
                     category: "unsupported_extrapolation",
                     severity: "warning",
-                    message: "Conviene matizar la comparabilidad directa.",
+                    message: "Clarify direct comparability.",
                   },
                 ],
                 repairInstructions: [
-                  "Definir unidad válida en scene-defective.",
+                  "Define an explicit unit in scene-defective.",
                 ],
               }),
               ...okMeta,
@@ -311,18 +361,18 @@ describe("StoryReview integration in ResearchAnswerPipeline & createResearchApp"
       expect(pageRes.status).toBe(200);
       expect(pageRes.headers.get("x-robots-tag")).toBe("noindex, nofollow");
       const html = await pageRes.text();
-      expect(html).toContain("Historia con bloque degradado");
+      expect(html).toContain("Briefing with degraded visual");
       expect(html).toContain(
-        "Párrafo respaldado: 42,5 kWh frente a 18 kWh del cliente.",
+        "Observed demand stood at 42.5 kWh compared with 18 kWh from the client.",
       );
-      expect(html).toContain("Indicadores verificados");
-      expect(html).not.toContain("Bloque sin unidad");
+      expect(html).toContain("Verified indicators");
+      expect(html).not.toContain("Unitless broken chart");
     } finally {
       await app.close();
     }
   });
 
-  it("no aborta con 502 ante claimId o sourceUrl desconocidos en el borrador inicial: repara en StoryReview y publica 200 OK con claimIds válidos si el defecto persiste", async () => {
+  it("sanitizes unknown claimIds and sourceUrls safely without failing with 502", async () => {
     const exaCounter = { calls: 0 };
     const storytellingPrompts: string[] = [];
 
@@ -347,37 +397,52 @@ describe("StoryReview integration in ResearchAnswerPipeline & createResearchApp"
               );
               return {
                 object: schema.parse({
-                  narrative: {
-                    title: "Historia con grounding defectuoso",
-                    thesis: "El autoconsumo modera la demanda.",
-                    executiveTakeaway: "42,5 kWh medidos en 2025.",
-                    narrativeArc: "De la medición nacional al autoconsumo.",
+                  brief: {
+                    ...baseReviewBrief,
+                    headline: "Briefing with broken grounding",
+                    dimensionStrip: [
+                      {
+                        sceneId: "scene-ungrounded",
+                        dimension: "Grid Demand",
+                        badgeLabel: "Check",
+                        tone: "caution",
+                        summary: "Ungrounded references",
+                      },
+                    ],
                   },
                   scenes: [
                     {
                       id: "scene-ungrounded",
-                      title: "Escena con referencias inventadas",
+                      dimension: "Grid Demand",
+                      title: "Scene with invented references",
+                      summary: "Must sanitize safely.",
                       dimensionIds: ["consumo"],
-                      claimIds: ["c-inventado"],
-                      paragraphs: [
+                      claimIds: ["c-invented"],
+                      beats: [
                         {
-                          text: "Párrafo con referencia inventada que debe sanearse.",
-                          claimIds: ["c-inventado"],
+                          id: "b-1",
+                          lead: "Beat with invented claim.",
+                          body: "This beat references an invented claim that must be sanitized.",
+                          focusIds: ["bad-item"],
+                          claimIds: ["c-invented"],
                         },
                       ],
-                      takeaway: "Debe degradarse sin abortar con 502.",
                       visual: {
-                        kind: "metric_grid",
-                        title: "Bloque con URL inventada",
-                        metrics: [
+                        kind: "magnitude_comparison",
+                        title: "Invented URL chart",
+                        subtitle: "Sub",
+                        unit: "kWh",
+                        items: [
                           {
-                            label: "Dato inventado",
-                            value: "99",
-                            unit: "kWh",
+                            id: "bad-item",
+                            label: "Invented metric",
+                            group: "measured",
+                            value: 99,
+                            displayValue: "99 kWh",
                             period: "2025",
                             figureKind: "measurement",
-                            isSingleSource: true,
-                            sourceUrl: "https://inventada.example/bad",
+                            tone: "primary",
+                            sourceUrl: "https://invented.example/bad",
                           },
                         ],
                       },
@@ -405,9 +470,9 @@ describe("StoryReview integration in ResearchAnswerPipeline & createResearchApp"
       expect(job.status).toBe("completed");
       expect(exaCounter.calls).toBe(1);
       expect(storytellingPrompts).toHaveLength(2);
-      expect(storytellingPrompts[1]).toContain("INSTRUCCIONES DE REPARACIÓN");
-      expect(storytellingPrompts[1]).toContain("c-inventado");
-      expect(storytellingPrompts[1]).toContain("https://inventada.example/bad");
+      expect(storytellingPrompts[1]).toContain("REPAIR INSTRUCTIONS");
+      expect(storytellingPrompts[1]).toContain("c-invented");
+      expect(storytellingPrompts[1]).toContain("https://invented.example/bad");
 
       const result = job.result as {
         storyReview: StoryReview;
@@ -415,7 +480,7 @@ describe("StoryReview integration in ResearchAnswerPipeline & createResearchApp"
           scenes: {
             id: string;
             claimIds: string[];
-            paragraphs: { claimIds: string[] }[];
+            beats: { claimIds: string[]; focusIds: string[] }[];
             visual?: unknown;
           }[];
         };
@@ -425,9 +490,8 @@ describe("StoryReview integration in ResearchAnswerPipeline & createResearchApp"
       expect(result.storyReview.degradedSceneIds).toEqual(["scene-ungrounded"]);
       expect(result.storyboard.scenes[0].visual).toBeUndefined();
       expect(result.storyboard.scenes[0].claimIds).toEqual(["c1"]);
-      expect(result.storyboard.scenes[0].paragraphs[0].claimIds).toEqual([
-        "c1",
-      ]);
+      expect(result.storyboard.scenes[0].beats[0].claimIds).toEqual(["c1"]);
+      expect(result.storyboard.scenes[0].beats[0].focusIds).toEqual([]);
       expect(StoryboardSchema.safeParse(result.storyboard).success).toBe(true);
 
       const pageRes = await fetch(`${app.baseUrl}/r/${jobId}`);

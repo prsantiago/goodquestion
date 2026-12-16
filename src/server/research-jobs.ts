@@ -51,7 +51,7 @@ export class ResearchJobs {
   constructor(private readonly options: ResearchJobOptions) {}
 
   submit(text: string): { jobId: string; status: "queued"; storyUrl: string } {
-    // Validate live service configuration before accepting the Encargo.
+    // Validate live service configuration before accepting the Submission.
     const model = this.options.model();
     const storytellingModel = this.options.storytellingModel?.() ?? model;
     const deps: JobPipelineDeps = {
@@ -71,7 +71,7 @@ export class ResearchJobs {
     };
     this.jobs.set(job.jobId, job);
     console.log(
-      `[${new Date().toISOString()}] [JOB ${job.jobId}] [SUBMITTED] Encargo recibido (${text.length} caracteres): "${text.slice(0, 80).replace(/\n/g, " ")}..."`,
+      `[${new Date().toISOString()}] [JOB ${job.jobId}] [SUBMITTED] Submission received (${text.length} chars): "${text.slice(0, 80).replace(/\n/g, " ")}..."`,
     );
     void this.execute(job, text, deps);
     return { jobId, status: "queued", storyUrl };
@@ -114,13 +114,12 @@ export class ResearchJobs {
       terminalStatus = "completed";
       job.status = "completed";
       console.log(
-        `[${new Date().toISOString()}] [JOB ${job.jobId}] [COMPLETED] Investigación completada en ${((Date.now() - started) / 1000).toFixed(1)}s (Afirmaciones: ${job.result.evidence.claims.length})`,
+        `[${new Date().toISOString()}] [JOB ${job.jobId}] [COMPLETED] Investigation completed in ${((Date.now() - started) / 1000).toFixed(1)}s (Claims: ${job.result.evidence.claims.length})`,
       );
     } catch (err) {
       terminalStatus = "failed";
       job.status = "failed";
-      job.error =
-        err instanceof Error ? err.message : "La investigación falló.";
+      job.error = err instanceof Error ? err.message : "Investigation failed.";
       console.error(
         `[${new Date().toISOString()}] [JOB ${job.jobId}] [FAILED] Error: ${job.error}`,
       );
@@ -154,7 +153,7 @@ export class ResearchJobs {
       job.status = terminalStatus;
     } catch {
       job.status = "failed";
-      job.error = "No se pudo conservar la evidencia de la investigación.";
+      job.error = "Could not save investigation evidence.";
     }
   }
 }

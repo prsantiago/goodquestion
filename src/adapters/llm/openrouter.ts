@@ -217,7 +217,7 @@ export class OpenRouterModel implements ModelAdapter {
           stage: this.options.stage,
         });
         console.error(
-          `[${new Date().toISOString()}] [LLM-ERROR] ${modelId} falló con reasoning=${effort} (${code}): ${message}. Reintentando sin reasoning...`,
+          `[${new Date().toISOString()}] [LLM-ERROR] ${modelId} failed with reasoning=${effort} (${code}): ${message}. Retrying without reasoning...`,
         );
         onRetryStart();
         result = await callWithReasoning(
@@ -257,7 +257,7 @@ export class OpenRouterModel implements ModelAdapter {
       let attemptStarted = Date.now();
       let completion: GeneratedObjectCompletion<T> | undefined;
       console.log(
-        `[${new Date().toISOString()}] [LLM] Invocando ${modelId} (${this.options.stage ?? "general"})...`,
+        `[${new Date().toISOString()}] [LLM] Invoking ${modelId} (${this.options.stage ?? "general"})...`,
       );
       try {
         completion = await this.invokeStructured(
@@ -292,7 +292,7 @@ export class OpenRouterModel implements ModelAdapter {
           stage: this.options.stage,
         });
         console.log(
-          `[${new Date().toISOString()}] [LLM] ${effectiveModel} completado en ${durationMs}ms (${completion.inputTokens ?? "?"} in / ${completion.outputTokens ?? "?"} out)`,
+          `[${new Date().toISOString()}] [LLM] ${effectiveModel} completed in ${durationMs}ms (${completion.inputTokens ?? "?"} in / ${completion.outputTokens ?? "?"} out)`,
         );
         return completion.object;
       } catch (err) {
@@ -312,7 +312,7 @@ export class OpenRouterModel implements ModelAdapter {
           stage: this.options.stage,
         });
         console.error(
-          `[${new Date().toISOString()}] [LLM-ERROR] ${modelId} falló (${errorCode}): ${message}`,
+          `[${new Date().toISOString()}] [LLM-ERROR] ${modelId} failed (${errorCode}): ${message}`,
         );
         errors.push(`${modelId}: ${message}`);
       }

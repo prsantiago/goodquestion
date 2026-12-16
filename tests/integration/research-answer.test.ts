@@ -10,32 +10,71 @@ import { startTestApp, submitAndWait } from "./helpers.js";
 
 function makeStoryboard(title: string) {
   return {
-    narrative: {
-      title,
-      thesis: "El autoconsumo modera la demanda.",
-      executiveTakeaway: "42,5 kWh verificados.",
-      narrativeArc: "De la medición nacional al autoconsumo doméstico.",
+    brief: {
+      headline: title,
+      dek: "Measured 2025 consumption compared against client baseline.",
+      premiseVerdict: {
+        status: "nuanced" as const,
+        statusLabel: "Premise qualified",
+        originalPremise: "Demand rises uniformly.",
+        adjustedLens: "Self-consumption moderates net grid draw.",
+      },
+      executiveSummary:
+        "Observed residential usage averaged 42.5 kWh in 2025 while the client reported 18 kWh.",
+      dimensionStrip: [
+        {
+          sceneId: "scene-1",
+          dimension: "Grid Demand",
+          badgeLabel: "42.5 kWh",
+          tone: "primary" as const,
+          summary: "Verified 2025 baseline",
+        },
+      ],
     },
     scenes: [
       {
         id: "scene-1",
-        title: "Consumo observado",
+        dimension: "Grid Demand",
+        title: "Observed consumption",
+        summary: "Verified operator measurements.",
         dimensionIds: ["consumo"],
-        claimIds: ["c1"],
-        paragraphs: [{ text: "42,5 kWh observados.", claimIds: ["c1"] }],
-        takeaway: "Dato verificado.",
+        claimIds: ["c1", "c2"],
+        beats: [
+          {
+            id: "beat-1",
+            lead: "Observed demand averaged 42.5 kWh.",
+            body: "National usage stood at 42.5 kWh in 2025 compared with 18 kWh from the client.",
+            focusIds: ["ree-2025", "client-2025"],
+            claimIds: ["c1", "c2"],
+          },
+        ],
         visual: {
-          kind: "metric_grid" as const,
-          title: "Cifras clave",
-          metrics: [
+          kind: "magnitude_comparison" as const,
+          title: "Key consumption figures",
+          subtitle: "Observed 2025 baseline",
+          unit: "kWh",
+          items: [
             {
-              label: "Consumo observado",
-              value: "42.5",
-              unit: "kWh",
+              id: "ree-2025",
+              label: "Observed national",
+              group: "measured" as const,
+              value: 42.5,
+              displayValue: "42.5 kWh",
               period: "2025",
               figureKind: "measurement" as const,
-              isSingleSource: false,
+              tone: "primary" as const,
               sourceUrl: "https://ree.es/consumo-2025",
+            },
+            {
+              id: "client-2025",
+              label: "Client household",
+              group: "measured" as const,
+              value: 18,
+              displayValue: "18 kWh",
+              period: "2025",
+              figureKind: "measurement" as const,
+              tone: "contrast" as const,
+              sourceUrl: "client:submission",
             },
           ],
         },
@@ -269,7 +308,7 @@ describe("createResearchApp: Encargo → Plan → Exa highlights → Síntesis +
       const html = await pageRes.text();
       expect(html).toContain("Evolución del consumo residencial");
       expect(html).toContain("42.5 kWh");
-      expect(html).toContain("Datos del cliente · sin verificación externa");
+      expect(html).toContain("Client evidence");
 
       const persisted = JSON.parse(
         await readFile(join(app.evidenceDir, `${jobId}.json`), "utf8"),
@@ -465,6 +504,47 @@ describe("createResearchApp: Encargo → Plan → Exa highlights → Síntesis +
       expect(String(job.error)).toContain("All configured models failed");
       const pageRes = await fetch(`${app.baseUrl}/r/${jobId}`);
       expect(pageRes.status).toBe(502);
+      const failHtml = await pageRes.text();
+      expect(failHtml).toContain("Investigation failed");
+      expect(failHtml).toContain("vc-desk-box");
+      expect(failHtml).toContain("Back to submission");
+    } finally {
+      await app.close();
+    }
+  });
+
+  it("renders minimal English Variant C Briefing Desk landing page at / without sample or example cards", async () => {
+    const app = await startTestApp({
+      tools: () => new ExaResearchTool({ apiKey: "test-exa" }),
+      model: () => new OpenRouterModel({ apiKey: "test-or" }),
+    });
+
+    try {
+      const res = await fetch(`${app.baseUrl}/`);
+      expect(res.status).toBe(200);
+      expect(res.headers.get("x-robots-tag")).toBe("noindex, nofollow");
+      const html = await res.text();
+
+      expect(html).toContain('<html lang="en">');
+      expect(html).toContain("Source Serif 4");
+      expect(html).toContain("IBM Plex Sans");
+      expect(html).toContain('<script src="/assets/client.js" defer></script>');
+
+      // Minimal Variant C Briefing Desk composer
+      expect(html).toContain("vc-topbar");
+      expect(html).toContain("GoodQuestion");
+      expect(html).toContain("vc-desk-box");
+      expect(html).toContain("<textarea");
+      expect(html).toContain('name="text"');
+      expect(html).toContain("Investigate question");
+
+      // Strictly omit sample briefing button, example cards, and Spanish copy
+      expect(html).not.toContain("Read sample briefing");
+      expect(html).not.toContain("Tu encargo");
+      expect(html).not.toContain("Investigar pregunta");
+      expect(html).not.toContain("Una pregunta");
+      expect(html).not.toContain("Las buenas preguntas");
+      expect(html).not.toContain("Fuentes consultadas ·");
     } finally {
       await app.close();
     }
@@ -484,6 +564,9 @@ describe("createResearchApp: Encargo → Plan → Exa highlights → Síntesis +
       });
       expect(emptyRes.status).toBe(400);
       expect(emptyRes.headers.get("x-robots-tag")).toBe("noindex, nofollow");
+      expect((await emptyRes.json()) as { error: string }).toEqual({
+        error: "Submission must be non-empty text under 10 MB.",
+      });
 
       const oversizedText = "a".repeat(10 * 1024 * 1024 + 64);
       const bigRes = await fetch(`${app.baseUrl}/api/submissions`, {
@@ -498,6 +581,9 @@ describe("createResearchApp: Encargo → Plan → Exa highlights → Síntesis +
         `${app.baseUrl}/api/submissions/${missingId}`,
       );
       expect(apiMissing.status).toBe(404);
+      expect((await apiMissing.json()) as { error: string }).toEqual({
+        error: "Investigation not found.",
+      });
       const storyMissing = await fetch(`${app.baseUrl}/r/${missingId}`);
       expect(storyMissing.status).toBe(404);
       const invalidRoute = await fetch(`${app.baseUrl}/r/nonexistent-id`);

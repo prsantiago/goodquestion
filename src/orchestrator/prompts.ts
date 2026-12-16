@@ -13,6 +13,7 @@ import {
   ClaimSchema,
   DisagreementSchema,
   FigureSchema,
+  PremiseVerdictSchema,
 } from "../domain/evidence.js";
 import { hasClientEvidence } from "./source-verification.js";
 
@@ -64,7 +65,7 @@ export const SynthesisOutputSchema = z.object({
     contextualizedPoints: z.array(z.string()),
   }),
   unresolvedGaps: z.array(z.string()),
-  premiseVerdict: z.enum(["confirmed", "refuted", "nuanced"]),
+  premiseVerdict: PremiseVerdictSchema,
   verdictRationale: z.string(),
 });
 
@@ -79,24 +80,24 @@ export function buildPlanningPrompt(submission: Submission): string {
     ? clientItems
         .map((c) => `- [${c.id}] (${c.format}): ${c.rawSnippet.slice(0, 400)}`)
         .join("\n")
-    : "Ninguna";
+    : "None";
 
   return [
-    "# PLANIFICACIÓN DE INVESTIGACIÓN",
-    "Analiza el encargo del usuario, cuestiona la premisa si procede y define entre 3 y 5 dimensiones ortogonales con 1 directiva de búsqueda web por dimensión (máximo 5 directivas en total).",
+    "# RESEARCH PLANNING",
+    "Analyze the user's submission, challenge the premise when warranted, and define 3 to 5 orthogonal dimensions with 1 web search directive per dimension (maximum 5 directives total). Write all output fields in clear English.",
     "",
-    `Pregunta principal: ${submission.primaryQuestion}`,
+    `Core question: ${submission.primaryQuestion}`,
     submission.targetAudience
-      ? `Audiencia objetivo: ${submission.targetAudience}`
+      ? `Target audience: ${submission.targetAudience}`
       : "",
     submission.geographicScope
-      ? `Ámbito geográfico: ${submission.geographicScope}`
+      ? `Geographic scope: ${submission.geographicScope}`
       : "",
     submission.temporalScope
-      ? `Ámbito temporal: ${submission.temporalScope}`
+      ? `Temporal scope: ${submission.temporalScope}`
       : "",
-    `Encargo completo:\n${submission.rawText.slice(0, 4000)}`,
-    `Evidencia del cliente:\n${clientSummary}`,
+    `Full submission:\n${submission.rawText.slice(0, 4000)}`,
+    `Client evidence:\n${clientSummary}`,
   ]
     .filter(Boolean)
     .join("\n")
@@ -115,7 +116,7 @@ export function buildSynthesisPrompt(
         .slice(0, MAX_HIGHLIGHTS_PER_SOURCE)
         .map((h) => `  > ${h.slice(0, MAX_HIGHLIGHT_CHARS)}`)
         .join("\n");
-      return `[Fuente ${idx + 1}] ${src.title}\nURL: ${src.url}\nDominio: ${src.domain}\nFragmentos:\n${highlights || "  (sin fragmentos)"}`;
+      return `[Source ${idx + 1}] ${src.title}\nURL: ${src.url}\nDomain: ${src.domain}\nHighlights:\n${highlights || "  (no highlights)"}`;
     })
     .join("\n\n");
 
@@ -131,28 +132,28 @@ export function buildSynthesisPrompt(
             `[${CLIENT_SOURCE_URL} | ${c.id}] ${c.rawSnippet.slice(0, 600)}`,
         )
         .join("\n")
-    : "Sin evidencia del cliente.";
+    : "No client evidence provided.";
 
   const dimensionsBlock = plan.dimensions
     .map((d) => `- ${d.id}: ${d.name} (${d.description})`)
     .join("\n");
 
   return [
-    "# SÍNTESIS Y VERIFICACIÓN DE EVIDENCIA EN UN PASO",
+    "# ONE-PASS EVIDENCE SYNTHESIS & VERIFICATION",
     clientAvailable
-      ? `Sintetiza la evidencia en español (entre 5 y 10 afirmaciones clave, con IDs secuenciales 'c1', 'c2', 'c3', ...) usando ÚNICAMENTE las URLs exactas de las fuentes consultadas (copiar carácter por carácter) o '${CLIENT_SOURCE_URL}' para datos propios del cliente.`
-      : `Sintetiza la evidencia en español (entre 5 y 10 afirmaciones clave, con IDs secuenciales 'c1', 'c2', 'c3', ...) usando ÚNICAMENTE las URLs exactas de las fuentes consultadas (copiar carácter por carácter). No uses '${CLIENT_SOURCE_URL}'.`,
-    "Extrae siempre en 'figures' las cifras, porcentajes, tamaños muestrales o plazos presentes en los fragmentos de las fuentes.",
-    "En 'answer', cada párrafo debe referenciar únicamente 'claimIds' que hayas definido en el array 'claims'.",
-    "Clasifica cada cifra explícitamente como 'measurement' (medición observada) o 'projection' (proyección futura).",
-    "Incluye en 'disagreements' solo desacuerdos reales entre fuentes consultadas con URLs válidas (si no hay desacuerdos reales, devuelve []).",
+      ? `Synthesize the evidence in English (5 to 10 key claims, with sequential IDs 'c1', 'c2', 'c3', ...) using ONLY exact URLs from Consulted Sources (copied character-for-character) or '${CLIENT_SOURCE_URL}' strictly for client-submitted data. Never label external sources as client_data.`
+      : `Synthesize the evidence in English (5 to 10 key claims, with sequential IDs 'c1', 'c2', 'c3', ...) using ONLY exact URLs from Consulted Sources (copied character-for-character). NEVER use '${CLIENT_SOURCE_URL}' and never classify external sources as client_data.`,
+    "Always extract numbers, percentages, sample sizes, or timeframes present in the source highlights into 'figures'.",
+    "In 'answer', every paragraph must reference only 'claimIds' defined in the 'claims' array.",
+    "Classify every figure explicitly as 'measurement' (observed historical/current data) or 'projection' (forward-looking estimate or forecast).",
+    "Include in 'disagreements' only real conflicts between consulted sources with valid URLs (return [] if there are no genuine disagreements).",
     "",
-    `Pregunta central: ${plan.coreQuestion}`,
-    `Dimensiones:\n${dimensionsBlock}`,
+    `Core question: ${plan.coreQuestion}`,
+    `Dimensions:\n${dimensionsBlock}`,
     "",
-    `Evidencia del cliente:\n${clientBlock}`,
+    `Client evidence:\n${clientBlock}`,
     "",
-    `Fuentes consultadas (Exa highlights):\n${formattedSources}`,
+    `Consulted sources (Exa highlights):\n${formattedSources}`,
   ]
     .join("\n")
     .slice(0, MAX_PROMPT_CHARS);
@@ -170,10 +171,10 @@ export function buildStorytellingPrompt(
         .slice(0, 5)
         .map(
           (f) =>
-            `${f.metricName}=${f.value} ${f.unit ?? ""} (${f.timeframe ?? "s/f"}, ${f.kind}, singleSource=${f.isSingleSource}, url=${f.sourceUrl})`,
+            `${f.metricName}=${f.value} ${f.unit ?? ""} (${f.timeframe ?? "n/a"}, ${f.kind}, singleSource=${f.isSingleSource}, url=${f.sourceUrl})`,
         )
         .join("; ");
-      return `- [${c.id}] (${c.category}, singleSource=${c.isSingleSource}, urls=${c.supportingSourceUrls.join(",")}): ${c.statement}${figs ? ` | Cifras: ${figs}` : ""}`;
+      return `- [${c.id}] (${c.category}, singleSource=${c.isSingleSource}, urls=${c.supportingSourceUrls.join(",")}): ${c.statement}${figs ? ` | Figures: ${figs}` : ""}`;
     })
     .join("\n");
 
@@ -196,31 +197,43 @@ export function buildStorytellingPrompt(
     .join("\n");
 
   return [
-    "# STORYTELLING Y STORYBOARD POR ESCENAS",
-    "Transforma la evidencia verificada en una Narrativa (con title, thesis, executiveTakeaway y narrativeArc) y un Storyboard de Escenas en español orientados a la audiencia.",
-    "Cada Escena debe incluir dimensionIds válidos del plan, claimIds y párrafos que citen únicamente claimIds existentes en la evidencia.",
+    "# EDITORIAL STORYTELLING & SCROLLYTELLING STORYBOARD (ENGLISH)",
+    "Transform the verified evidence into an inverted-pyramid StoryBrief and multi-beat Scenes in crisp, analytical English.",
+    "STRICT PROSE & ANTI-REPETITION RULES:",
+    "- Write 100% clean editorial prose. NEVER leak internal tokens or metadata into any headline, summary, lead, or beat body (forbidden: '(c1, measurement, singleSource=true)', '[c1]', 'singleSource=true', 'isSingleSource', 'client:submission', 'claimIds').",
+    "- Do NOT repeat the same finding across executiveSummary, scene.summary, and beat.body. Keep executiveSummary to 2-3 tight sentences and each beat.body to 45-75 words advancing one distinct analytical point.",
+    "- Every dimensionStrip[].sceneId MUST match an exact scene.id in scenes.",
+    "- Every beat.focusIds entry MUST match a valid visual element ID in that scene's visual block (item.id for magnitude_comparison; pair.id for gap_bridge; view.id for waffle_share; series.id, annotation.id, or calloutBox.id for trend_trajectory; row.id for comparative_matrix; sideA.id or sideB.id for tension_split).",
+    "- Every scene.claimIds and beat.claimIds entry MUST reference verified claim IDs from the evidence.",
+    "VISUAL BLOCK RULES (choose 'magnitude_comparison', 'gap_bridge', 'waffle_share', 'trend_trajectory', 'comparative_matrix', or 'tension_split'):",
+    "- SINGLE-UNIT INTEGRITY: In 'magnitude_comparison', 'gap_bridge', and 'trend_trajectory', every plotted entry or series MUST share the exact same unit as visual.unit. Never mix percentages (%) with currency ($), headcount, or energy units on one scale.",
+    "- Use 'magnitude_comparison' for ranked magnitudes on a single unit scale; distinguish 'measurement' (group='measured') from 'projection' (group='planned').",
+    "- Use 'gap_bridge' for two-point spans comparing a pair of values on a shared single-unit scale (domainMax > 0); set category='realized' with figureKind='measurement' for observed gaps and category='pledged' with figureKind='projection' for announced/projected commitments. beat.focusIds reference pair.id.",
+    "- Use 'waffle_share' for proportional shares out of 100 across one or more switchable views (0 <= primaryCount + (secondaryCount ?? 0) <= 100) with optional domain-agnostic contextMetrics (tone: 'primary' | 'contrast' | 'neutral'). beat.focusIds reference view.id.",
+    "- Use 'trend_trajectory' for longitudinal multi-series trends over years on a shared single-unit scale, separating observed 'measurement' points from 'projection' points (with optional low/high uncertainty bounds, splitYear divider, annotations, and calloutBox).",
+    "- Use 'comparative_matrix' for qualitative, regulatory, institutional, or policy dimensions comparing two approaches (leftColumn vs. rightColumn) across criteria with 'advantage', 'tradeoff', or 'neutral' badges.",
+    "- Whenever Disagreements are present in the evidence, include at least one complete 'tension_split' scene with both sideA and sideB populated (stance, tagline, summary, supportingPoints, quote, sourceUrl).",
     clientAvailable
-      ? "Cada Escena debe elegir un bloque 'visual' (metric_grid, bar_comparison, timeline_evolution, disagreement_split) con sourceUrl reales de las fuentes o 'client:submission' si es dato del cliente."
-      : "Cada Escena debe elegir un bloque 'visual' (metric_grid, bar_comparison, timeline_evolution, disagreement_split) usando ÚNICAMENTE las URLs exactas listadas en 'Fuentes válidas' (NUNCA uses 'client:submission').",
-    "Distingue siempre 'measurement' vs 'projection', marca isSingleSource y conserva unidades explícitas.",
+      ? `- Use ONLY exact URLs listed in Valid Sources, or '${CLIENT_SOURCE_URL}' strictly for client-submitted data.`
+      : `- Use ONLY exact URLs listed in Valid Sources (NEVER use '${CLIENT_SOURCE_URL}').`,
     "",
-    `Título sugerido: ${evidence.title}`,
-    `Pregunta central: ${evidence.plan.coreQuestion}`,
+    `Suggested title: ${evidence.title}`,
+    `Core question: ${evidence.plan.coreQuestion}`,
     submission?.targetAudience
-      ? `Audiencia objetivo: ${submission.targetAudience}`
+      ? `Target audience: ${submission.targetAudience}`
       : "",
-    `Veredicto de premisa (${evidence.coverageSummary.premiseVerdict}): ${evidence.coverageSummary.verdictRationale}`,
+    `Premise verdict (${evidence.coverageSummary.premiseVerdict}): ${evidence.coverageSummary.verdictRationale}`,
     "",
-    `Dimensiones válidas:\n${dimensionsBlock}`,
+    `Valid dimensions:\n${dimensionsBlock}`,
     "",
-    `Afirmaciones verificadas:\n${claimsBlock || "Ninguna"}`,
-    disagreementsBlock ? `\nDesacuerdos:\n${disagreementsBlock}` : "",
-    `\nFuentes válidas:\n${sourcesBlock || "Ninguna"}`,
+    `Verified claims:\n${claimsBlock || "None"}`,
+    disagreementsBlock ? `\nDisagreements:\n${disagreementsBlock}` : "",
+    `\nValid sources:\n${sourcesBlock || "None"}`,
     clientAvailable
-      ? `\nFuente válida para datos propios del cliente: ${CLIENT_SOURCE_URL}`
+      ? `\nValid source URL for client-submitted data: ${CLIENT_SOURCE_URL}`
       : "",
     repairInstructions?.length
-      ? `\n# INSTRUCCIONES DE REPARACIÓN (STORY REVIEW)\nCorrige obligatoriamente los siguientes defectos detectados en la revisión previa:\n${repairInstructions
+      ? `\n# REPAIR INSTRUCTIONS (STORY REVIEW)\nFix every defect identified in the prior review:\n${repairInstructions
           .slice(0, 15)
           .map((item) => `- ${item.slice(0, 500)}`)
           .join("\n")}`

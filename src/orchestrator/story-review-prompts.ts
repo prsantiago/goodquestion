@@ -18,49 +18,52 @@ export function buildStoryReviewPrompt(
         .slice(0, 5)
         .map(
           (f) =>
-            `${f.metricName}=${f.value}${f.unit ? ` ${f.unit}` : ""} (${f.timeframe ?? "s/f"}, kind=${f.kind}, singleSource=${f.isSingleSource})`,
+            `${f.metricName}=${f.value}${f.unit ? ` ${f.unit}` : ""} (${f.timeframe ?? "n/a"}, kind=${f.kind}, singleSource=${f.isSingleSource})`,
         )
         .join("; ");
-      return `- [${c.id}] (${c.category}, client=${c.isClientProvided}): ${c.statement}${figs ? ` | Cifras: ${figs}` : ""}`;
+      return `- [${c.id}] (${c.category}, client=${c.isClientProvided}): ${c.statement}${figs ? ` | Figures: ${figs}` : ""}`;
     })
     .join("\n");
 
   const scenesBlock = storyboard.scenes
     .slice(0, MAX_REVIEW_SCENES)
     .map((scene) => {
-      const text = scene.paragraphs
-        .map((p) => `${p.text.slice(0, 500)} [${p.claimIds.join(",")}]`)
+      const text = scene.beats
+        .map(
+          (b) =>
+            `${b.lead} — ${b.body.slice(0, 500)} [${b.claimIds.join(",")}]`,
+        )
         .join("\n  ");
       const visualSummary = scene.visual
         ? JSON.stringify(scene.visual).slice(0, 1200)
-        : "(sin bloque visual)";
-      return `## Escena ${scene.id}: ${scene.title}\n  ${text}\n  Takeaway: ${scene.takeaway.slice(0, 300)}\n  Visual: ${visualSummary}`;
+        : "(no visual block)";
+      return `## Scene ${scene.id} (${scene.dimension}): ${scene.title}\n  Summary: ${scene.summary.slice(0, 300)}\n  ${text}\n  Visual: ${visualSummary}`;
     })
     .join("\n\n");
 
   return [
-    "# REVISIÓN EDITORIAL DE HISTORIA (STORY REVIEW)",
-    "Evalúa el Storyboard frente a la Evidencia verificada y al Encargo del usuario sin reabrir la investigación web.",
-    "Comprueba específicamente:",
-    "1. Que NO se confundan Mediciones (measurement, datos empíricos observados) con Proyecciones (projection, estimaciones futuras).",
-    "2. Que el tono, enfoque y nivel de detalle respondan al Encargo y a la audiencia objetivo.",
-    "3. Que NO existan extrapolaciones, conclusiones o cifras sin respaldo en las afirmaciones de la Evidencia.",
-    "Si todo es correcto, devuelve passed=true, observations=[] y repairInstructions=[].",
-    "Si detectas defectos editoriales relevantes, devuelve passed=false, observaciones concretas por escena cuando aplique e instrucciones accionables en repairInstructions.",
+    "# EDITORIAL STORY REVIEW",
+    "Evaluate the Storyboard against the verified EvidenceBase and user Submission without reopening web search.",
+    "Check specifically:",
+    "1. Observed Measurements (measurement) are NEVER presented as future Projections (projection) or vice versa.",
+    "2. Tone, focus, and analytical depth match the user Submission and target audience without repetition across brief, scene summaries, and beats.",
+    "3. No unsupported extrapolations, fabricated figures, mixed visual units, or leaked internal metadata appear in prose.",
+    "If everything passes, return passed=true, observations=[], and repairInstructions=[].",
+    "If you detect substantive editorial defects, return passed=false, specific per-scene observations, and actionable repairInstructions.",
     "",
-    `Pregunta principal: ${evidence.plan.coreQuestion}`,
+    `Core question: ${evidence.plan.coreQuestion}`,
     submission?.targetAudience
-      ? `Audiencia objetivo: ${submission.targetAudience}`
+      ? `Target audience: ${submission.targetAudience}`
       : "",
     submission?.rawText
-      ? `Extracto del encargo: ${submission.rawText.slice(0, 1000)}`
+      ? `Submission excerpt: ${submission.rawText.slice(0, 1000)}`
       : "",
     "",
-    `Narrativa: ${storyboard.narrative.title} | Tesis: ${storyboard.narrative.thesis.slice(0, 400)} | Conclusión: ${storyboard.narrative.executiveTakeaway.slice(0, 400)}`,
+    `Brief: ${storyboard.brief.headline} | Summary: ${storyboard.brief.executiveSummary.slice(0, 400)} | Verdict (${storyboard.brief.premiseVerdict.status}): ${storyboard.brief.premiseVerdict.adjustedLens.slice(0, 300)}`,
     "",
-    `Evidencia verificada:\n${claimsBlock || "Ninguna"}`,
+    `Verified evidence:\n${claimsBlock || "None"}`,
     "",
-    `Escenas a revisar:\n${scenesBlock}`,
+    `Scenes to review:\n${scenesBlock}`,
   ]
     .filter(Boolean)
     .join("\n")

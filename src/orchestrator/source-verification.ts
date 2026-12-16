@@ -63,10 +63,8 @@ export function hasClientEvidence(
   if ((submission?.clientEvidence.length ?? 0) > 0) return true;
   if ((evidence?.clientEvidence.length ?? 0) > 0) return true;
   if (
-    evidence?.claims.some(
-      (c) =>
-        c.isClientProvided ||
-        c.supportingSourceUrls.includes(CLIENT_SOURCE_URL),
+    evidence?.claims.some((c) =>
+      c.supportingSourceUrls.includes(CLIENT_SOURCE_URL),
     )
   ) {
     return true;
@@ -241,8 +239,15 @@ export function verifySources(
     const sourceIndependence =
       extDomains.size >= 2 ? "independent_origins" : "single_origin";
     const isClientProvided =
-      claim.category === "client_data" ||
-      allUrls.every((u) => u === CLIENT_SOURCE_URL);
+      allUrls.length > 0 && allUrls.every((u) => u === CLIENT_SOURCE_URL);
+    const category = isClientProvided
+      ? "client_data"
+      : claim.category === "client_data"
+        ? claim.figures.length > 0 &&
+          claim.figures.every((f) => f.kind === "projection")
+          ? "projection"
+          : "measurement"
+        : claim.category;
 
     const figures: Figure[] = claim.figures.map((fig) => ({
       ...fig,
@@ -253,6 +258,7 @@ export function verifySources(
 
     return {
       ...claim,
+      category,
       supportingSourceUrls: [
         ...new Set(claim.supportingSourceUrls.map(resolveOrTrim)),
       ],
@@ -296,11 +302,11 @@ export function verifySources(
       coverage.push({
         dimensionId: dim.id,
         status: "covered",
-        rationale: `Cobertura externa verificada para ${dim.name}.`,
+        rationale: `Verified external coverage for ${dim.name}.`,
         gaps: [],
       });
     } else {
-      const gapMsg = `Dimensión sin cobertura externa independiente: ${dim.name} (${dim.id}).`;
+      const gapMsg = `Dimension lacks independent external coverage: ${dim.name} (${dim.id}).`;
       if (!unresolvedGaps.includes(gapMsg)) {
         unresolvedGaps.push(gapMsg);
       }
